@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Study Lock</string>
+    <string name="a11y_desc">Study Lock detects blocked apps, Reels/Shorts and websites while Focus Mode is ON.</string>
+</resources>

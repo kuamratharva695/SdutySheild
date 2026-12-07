@@ -1,0 +1,189 @@
+package com.studyshield.app
+
+import android.app.AppOpsManager
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
+import android.util.Base64
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+
+class MainActivity : FlutterActivity() {
+    private val channelName = "com.studyshield.app/blocker"
+    private var channel: MethodChannel? = null
+    private var pendingRoute: String? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        channel!!.setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "getInstalledApps" -> loadApps(result)
+                    "startBlocking" -> {
+                        val end = (call.argument<Number>("endTime") ?: 0).toLong()
+                        val strict = call.argument<Boolean>("strict") ?: false
+                        Store.p(this).edit().putBoolean("active", true).putLong("endTime", end).putBoolean("strict", strict).apply()
+                        val i = Intent(this, StudyShieldForegroundService::class.java)
+                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+                        result.success(true)
+                    }
+                    "stopBlocking" -> {
+                        val force = call.argument<Boolean>("force") ?: false
+                        if (!force && Store.strict(this) && Store.focusOn(this)) {
+                            result.success(false)
+                        } else {
+                            Store.clearSession(this)
+                            stopService(Intent(this, StudyShieldForegroundService::class.java))
+                            result.success(true)
+                        }
+                    }
+                    "isBlockingActive" -> result.success(Store.focusOn(this))
+                    "getForegroundApp" -> result.success(Store.foregroundApp(this))
+                    "setStrictLock" -> {
+                        Store.p(this).edit().putBoolean("strict", call.argument<Boolean>("on") ?: false).apply()
+                        result.success(true)
+                    }
+                    "isStrictLockOn" -> result.success(Store.focusOn(this) && Store.strict(this))
+                    "checkPermission" -> result.success(check(call.argument<String>("type") ?: ""))
+                    "openPermission" -> { openPermission(call.argument<String>("type") ?: ""); result.success(true) }
+                    "saveConfig" -> { saveConfig(call); result.success(true) }
+                    "saveSchedules" -> {
+                        Store.p(this).edit().putString("schedules", call.argument<String>("json") ?: "[]").apply()
+                        result.success(true)
+                    }
+                    "shareInstagramStory" -> {
+                        val file = java.io.File(call.argument<String>("path") ?: "")
+                        val appId = call.argument<String>("appId") ?: ""
+                        val intent = Intent("com.instagram.share.ADD_TO_STORY")
+                        if (appId.isEmpty() || !file.exists()) {
+                            result.success(false)
+                        } else {
+                            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                            intent.putExtra("source_application", appId)
+                            intent.type = "image/*"
+                            intent.putExtra("interactive_asset_uri", uri)
+                            intent.putExtra("top_background_color", "#0B3D12")
+                            intent.putExtra("bottom_background_color", "#010A04")
+                            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            grantUriPermission("com.instagram.android", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            if (intent.resolveActivity(packageManager) != null) { startActivity(intent); result.success(true) } else result.success(false)
+                        }
+                    }
+                    "drainBlockedLog" -> result.success(Store.drainBlocked(this))
+                    "getLaunchRoute" -> { result.success(pendingRoute); pendingRoute = null }
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) {
+                result.error("NATIVE_ERROR", e.message, null)
+            }
+        }
+        handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(i: Intent?) {
+        val r = i?.getStringExtra("route") ?: return
+        pendingRoute = r
+        channel?.invokeMethod("openRoute", r)
+    }
+
+    private fun saveConfig(call: io.flutter.plugin.common.MethodCall) {
+        val e = Store.p(this).edit()
+        e.putStringSet("blocked", (call.argument<List<String>>("blocked") ?: emptyList()).toSet())
+        e.putStringSet("notifApps", (call.argument<List<String>>("notifApps") ?: emptyList()).toSet())
+        e.putStringSet("websites", (call.argument<List<String>>("websites") ?: emptyList()).toSet())
+        e.putBoolean("notificationBlock", call.argument<Boolean>("notificationBlock") ?: false)
+        e.putBoolean("reelsBlock", call.argument<Boolean>("reelsBlock") ?: false)
+        e.putBoolean("websiteBlock", call.argument<Boolean>("websiteBlock") ?: false)
+        e.putBoolean("strictWebsite", call.argument<Boolean>("strictWebsite") ?: false)
+        val reels = call.argument<Map<String, Any?>>("reels") ?: emptyMap()
+        for (k in listOf("instagram", "youtube", "snapchat", "facebook")) e.putBoolean("reels_$k", reels[k] == true)
+        val limits = call.argument<Map<String, Any?>>("limits") ?: emptyMap()
+        val jo = JSONObject()
+        limits.forEach { (k, v) -> jo.put(k, (v as? Number)?.toInt() ?: 0) }
+        e.putString("limits", jo.toString())
+        e.apply()
+    }
+
+    private fun check(type: String): Boolean = when (type) {
+        "usage" -> {
+            val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            val mode = if (Build.VERSION.SDK_INT >= 29) ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName)
+            else @Suppress("DEPRECATION") ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName)
+            mode == AppOpsManager.MODE_ALLOWED
+        }
+        "overlay" -> Settings.canDrawOverlays(this)
+        "accessibility" -> {
+            val s = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+            val cn = ComponentName(this, StudyShieldAccessibilityService::class.java)
+            s.contains(cn.flattenToString(), true) || s.contains(cn.flattenToShortString(), true)
+        }
+        "notificationListener" -> (Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: "").contains(packageName)
+        "deviceAdmin" -> (getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager).isAdminActive(ComponentName(this, StudyShieldDeviceAdmin::class.java))
+        "battery" -> (getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
+        else -> false
+    }
+
+    private fun openPermission(type: String) {
+        val i = when (type) {
+            "usage" -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+            "overlay" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            "accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            "notificationListener" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            "deviceAdmin" -> Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(this@MainActivity, StudyShieldDeviceAdmin::class.java))
+                putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Prevents uninstalling Study Lock while Strict Lock is ON.")
+            }
+            "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+            else -> return
+        }
+        startActivity(i)
+    }
+
+    private fun loadApps(result: MethodChannel.Result) {
+        Thread {
+            val out = ArrayList<Map<String, String>>()
+            try {
+                val pm = packageManager
+                val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val seen = HashSet<String>()
+                for (ri in pm.queryIntentActivities(q, 0)) {
+                    val pkg = ri.activityInfo.packageName
+                    if (pkg == packageName || !seen.add(pkg)) continue
+                    val label = ri.loadLabel(pm).toString()
+                    var icon = ""
+                    try {
+                        val d = ri.loadIcon(pm)
+                        val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+                        val c = Canvas(bmp)
+                        d.setBounds(0, 0, 64, 64)
+                        d.draw(c)
+                        val bo = ByteArrayOutputStream()
+                        bmp.compress(Bitmap.CompressFormat.PNG, 90, bo)
+                        icon = Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP)
+                    } catch (_: Exception) {}
+                    out.add(mapOf("packageName" to pkg, "name" to label, "icon" to icon))
+                }
+                out.sortBy { it["name"]?.lowercase() }
+            } catch (_: Exception) {}
+            Handler(Looper.getMainLooper()).post { result.success(out) }
+        }.start()
+    }
+}

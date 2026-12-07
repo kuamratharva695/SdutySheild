@@ -1,0 +1,250 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/network/api_service.dart';
+import '../core/providers.dart';
+import 'blocker_service.dart';
+import 'music_service.dart';
+import 'notification_service.dart';
+
+enum FocusMode { pomodoro, stopwatch, timer }
+
+class TimerState {
+  final FocusMode mode;
+  final int minutes;
+  final bool strict, running, paused, onBreak, loading;
+  final int seconds; // countdown remaining, or stopwatch elapsed
+  final int breakSeconds;
+  final String? sessionId;
+  final String? music;
+  const TimerState({
+    this.mode = FocusMode.timer, this.minutes = 25, this.strict = false, this.running = false, this.paused = false,
+    this.onBreak = false, this.loading = false, this.seconds = 0, this.breakSeconds = 0, this.sessionId, this.music,
+  });
+  TimerState copy({FocusMode? mode, int? minutes, bool? strict, bool? running, bool? paused, bool? onBreak, bool? loading, int? seconds, int? breakSeconds, String? sessionId, String? music, bool clearMusic = false}) =>
+      TimerState(
+        mode: mode ?? this.mode, minutes: minutes ?? this.minutes, strict: strict ?? this.strict, running: running ?? this.running,
+        paused: paused ?? this.paused, onBreak: onBreak ?? this.onBreak, loading: loading ?? this.loading, seconds: seconds ?? this.seconds,
+        breakSeconds: breakSeconds ?? this.breakSeconds, sessionId: sessionId ?? this.sessionId, music: clearMusic ? null : (music ?? this.music),
+      );
+  bool get locked => running && strict && !paused;
+}
+
+final timerProvider = StateNotifierProvider<TimerNotifier, TimerState>((ref) => TimerNotifier(ref));
+
+class TimerNotifier extends StateNotifier<TimerState> {
+  final Ref ref;
+  Timer? _t;
+  DateTime? _endAt, _anchor;
+  int _total = 0, _pausedRemaining = 0, _pausedElapsed = 0;
+  bool _completing = false;
+
+  TimerNotifier(this.ref) : super(const TimerState()) {
+    _restore();
+  }
+
+  void setMode(FocusMode m) {
+    if (state.running) return;
+    state = state.copy(mode: m, minutes: m == FocusMode.pomodoro ? 25 : state.minutes, strict: m == FocusMode.stopwatch ? false : state.strict);
+  }
+
+  void setMinutes(int m) => state.running ? null : state = state.copy(minutes: m.clamp(1, 480));
+  void setStrict(bool v) => state.running ? null : state = state.copy(strict: v);
+  void setMusic(String? id) {
+    state = state.copy(music: id, clearMusic: id == null);
+    ref.read(prefsProvider).setString('music', id ?? '');
+    if (state.running && !state.paused) MusicService.play(id);
+  }
+
+  int get _focusSeconds => state.mode == FocusMode.stopwatch ? state.seconds : (_total - state.seconds).clamp(0, _total);
+
+  Future<void> _persist() async {
+    final p = ref.read(prefsProvider);
+    if (!state.running) {
+      await p.remove('timer');
+      return;
+    }
+    await p.setString('timer', jsonEncode({
+      'sessionId': state.sessionId, 'mode': state.mode.name, 'minutes': state.minutes, 'strict': state.strict, 'total': _total,
+      'endMs': _endAt?.millisecondsSinceEpoch, 'anchorMs': _anchor?.millisecondsSinceEpoch, 'paused': state.paused,
+      'pausedRemaining': _pausedRemaining, 'pausedElapsed': _pausedElapsed,
+    }));
+  }
+
+  Future<void> _restore() async {
+    final p = ref.read(prefsProvider);
+    final mu = p.getString('music');
+    if (mu != null && mu.isNotEmpty) state = state.copy(music: mu);
+    final raw = p.getString('timer');
+    if (raw == null) return;
+    final m = jsonDecode(raw) as Map<String, dynamic>;
+    final mode = FocusMode.values.firstWhere((e) => e.name == m['mode']);
+    _total = m['total'] ?? 0;
+    _pausedRemaining = m['pausedRemaining'] ?? 0;
+    _pausedElapsed = m['pausedElapsed'] ?? 0;
+    if (m['endMs'] != null) _endAt = DateTime.fromMillisecondsSinceEpoch(m['endMs']);
+    if (m['anchorMs'] != null) _anchor = DateTime.fromMillisecondsSinceEpoch(m['anchorMs']);
+    state = state.copy(mode: mode, minutes: m['minutes'], strict: m['strict'], running: true, paused: m['paused'] == true, sessionId: m['sessionId'],
+        seconds: m['paused'] == true ? (mode == FocusMode.stopwatch ? _pausedElapsed : _pausedRemaining) : 0);
+    if (state.paused) return;
+    if (mode != FocusMode.stopwatch && _endAt!.isBefore(DateTime.now())) {
+      state = state.copy(seconds: 0);
+      await _complete();
+      return;
+    }
+    _tick();
+    _startTicker();
+    if (state.music != null) MusicService.play(state.music);
+  }
+
+  void _startTicker() {
+    _t?.cancel();
+    _t = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+  }
+
+  void _tick() {
+    final now = DateTime.now();
+    if (state.onBreak) {
+      final r = _endAt!.difference(now).inSeconds;
+      if (r <= 0) {
+        _t?.cancel();
+        NotificationService.show('Break over', 'Ready for the next focus session?');
+        state = const TimerState().copy(mode: state.mode, minutes: state.minutes, music: state.music, clearMusic: state.music == null);
+      } else {
+        state = state.copy(breakSeconds: r);
+      }
+      return;
+    }
+    if (state.mode == FocusMode.stopwatch) {
+      state = state.copy(seconds: now.difference(_anchor!).inSeconds);
+      return;
+    }
+    final r = _endAt!.difference(now).inSeconds;
+    if (r <= 0) {
+      _complete();
+    } else {
+      state = state.copy(seconds: r);
+    }
+  }
+
+  Future<String?> start() async {
+    if (state.running || state.loading) return null;
+    if (!await Blocker.checkPermission('accessibility')) return 'NEED_ACCESSIBILITY';
+    state = state.copy(loading: true);
+    try {
+      final bl = await ref.read(blocklistProvider.future);
+      final apps = (bl['apps'] as List).map((a) => a['packageName'] as String).toList();
+      final sid = await ref.read(repoProvider).startFocus(mode: state.mode.name, duration: state.minutes, strictLock: state.strict, blockedApps: apps);
+      if (state.strict) await ref.read(repoProvider).strictOn(sid);
+      final snd = (await settingsOrNull(ref))?['sound'] != false;
+      state = state.copy(music: snd ? 'lofi' : null, clearMusic: !snd);
+      final now = DateTime.now();
+      _total = state.mode == FocusMode.stopwatch ? 0 : state.minutes * 60;
+      _anchor = state.mode == FocusMode.stopwatch ? now : null;
+      _endAt = state.mode == FocusMode.stopwatch ? null : now.add(Duration(seconds: _total));
+      state = state.copy(running: true, paused: false, onBreak: false, loading: false, sessionId: sid, seconds: _total);
+      await _persist();
+      await syncNativeWith(await settingsOrNull(ref), bl);
+      await Blocker.startBlocking(endTimeMs: _endAt?.millisecondsSinceEpoch ?? 0, strict: state.strict);
+      _startTicker();
+      MusicService.play(state.music);
+      return null;
+    } on ApiException catch (e) {
+      state = state.copy(loading: false);
+      return e.message;
+    } catch (e) {
+      state = state.copy(loading: false);
+      return e.toString();
+    }
+  }
+
+  Future<void> pause() async {
+    if (!state.running || state.paused || state.strict) return;
+    _t?.cancel();
+    if (state.mode == FocusMode.stopwatch) {
+      _pausedElapsed = state.seconds;
+    } else {
+      _pausedRemaining = state.seconds;
+    }
+    state = state.copy(paused: true);
+    await Blocker.stopBlocking(force: true);
+    MusicService.stop();
+    await _persist();
+  }
+
+  Future<void> resume() async {
+    if (!state.paused) return;
+    final now = DateTime.now();
+    if (state.mode == FocusMode.stopwatch) {
+      _anchor = now.subtract(Duration(seconds: _pausedElapsed));
+    } else {
+      _endAt = now.add(Duration(seconds: _pausedRemaining));
+    }
+    state = state.copy(paused: false);
+    await Blocker.startBlocking(endTimeMs: _endAt?.millisecondsSinceEpoch ?? 0, strict: state.strict);
+    _startTicker();
+    MusicService.play(state.music);
+    await _persist();
+  }
+
+  /// Normal end by user (not allowed when Strict Lock is ON).
+  Future<String?> end() async {
+    if (!state.running) return null;
+    if (state.strict && state.mode != FocusMode.stopwatch && _endAt != null && _endAt!.isAfter(DateTime.now())) {
+      return 'Strict Lock is ON. Use Emergency Unlock.';
+    }
+    return _finish(emergency: false, breakAfter: false);
+  }
+
+  Future<String?> emergencyUnlock() async => _finish(emergency: true, breakAfter: false);
+
+  Future<void> _complete() async {
+    if (_completing) return;
+    _completing = true;
+    await _finish(emergency: false, breakAfter: state.mode == FocusMode.pomodoro, completed: true);
+    _completing = false;
+  }
+
+  Future<String?> _finish({required bool emergency, required bool breakAfter, bool completed = false}) async {
+    _t?.cancel();
+    final sid = state.sessionId;
+    final wasStrict = state.strict;
+    final secs = completed ? _total : _focusSeconds;
+    final mode = state.mode, minutes = state.minutes, music = state.music;
+    MusicService.stop();
+    await Blocker.stopBlocking(force: true);
+    String? err;
+    if (sid != null) {
+      try {
+        if (wasStrict) {
+          try {
+            await ref.read(repoProvider).strictOff(sessionId: sid, emergency: emergency);
+          } catch (_) {}
+        }
+        await ref.read(repoProvider).endFocus(sid, secs, emergency: emergency);
+      } on ApiException catch (e) {
+        err = e.message;
+      }
+    }
+    ref.invalidate(statsProvider);
+    ref.invalidate(historyProvider);
+    if (completed) ref.read(completedProvider.notifier).state = {'minutes': secs ~/ 60};
+    if (completed) NotificationService.show('Focus complete 🎉', 'Great work! You focused for ${secs ~/ 60} min.');
+    if (breakAfter) {
+      _endAt = DateTime.now().add(const Duration(minutes: 5));
+      state = TimerState(mode: mode, minutes: minutes, music: music, onBreak: true, breakSeconds: 300);
+      await ref.read(prefsProvider).remove('timer');
+      _startTicker();
+    } else {
+      state = TimerState(mode: mode, minutes: minutes, music: music);
+      await ref.read(prefsProvider).remove('timer');
+    }
+    return err;
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+}

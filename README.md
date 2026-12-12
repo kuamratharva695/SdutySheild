@@ -2,11 +2,13 @@
 
 App name: **Study Lock**. Android applicationId stays `com.studyshield.app` (changing it needs moving the Kotlin files).
 
-## Screen flow (order is fixed)
-01 Splash -> 02 Focus on Your Studies -> 03 Login (Google / Email) -> 04 Radar -> quiz (05..10 + fixed 20..25: how did you hear, exam,
-distraction, screen time, phone problems, remember, study goal, schedule, study time) -> permissions (usage, accessibility,
-display over other apps + popup guide, background) -> Gift Box (tap to claim) -> PRO Rs.1 -> Home timer (16/18) -> Achievement (17) / Setting (19).
-Milestone card (13) opens after a study session completes. "<App> is blocked during focus" (15) is the native overlay.
+## Screen flow
+Splash -> Radar (animated, real app icons) -> "Welcome to Study Lock!" bottom sheet (Google / Skip & continue / email) -> "Checking for previous data..." -> Coach ->
+9 quiz questions -> 3 animated intro slides (Shorts & Reels, Notifications, Home-screen widget) -> permissions (usage, accessibility, display over other apps + popup guide,
+background; each opens an explanation sheet and the app auto-detects the grant and moves on) -> Gift Box -> PRO Rs.1 -> Home.
+Only 3 tabs: **Home** (timer), **Achievement** (profile, PRO card, streak, milestones), **Setting** (App Limits, Block Shorts, Websites, Apps to Block,
+Strict mode protections, Schedule, toggles, account).
+Milestone card opens after a completed session. "<App> is blocked during focus" is the native overlay.
 
 ## Setup
 1. Flutter stable (3.24+), Android SDK, a REAL Android phone (Accessibility / Usage features do not work on emulators).
@@ -35,8 +37,11 @@ Accessibility service (blocks apps / Shorts / websites / Settings during Strict 
 Notification listener, Device Admin (uninstall protection), Boot receiver, Foreground service.
 Blocked events are queued on the phone and uploaded to `POST /blocked-log` when the app opens.
 
+## Voice
+Bubbles type word by word and are read aloud (Android text-to-speech, en-IN). Use the speaker icon to mute.
+
 ## Notes
 - Strict Lock: gold lock icon only. While a strict timer runs, Stop/Pause, Logout, Delete account and Strict/Uninstall toggles are locked; only Emergency Unlock (60 s) works.
 - Free-plan limits are not enforced (Rs.1 PRO only); backend has `ENFORCE_FREE_LIMITS` if you want them.
+- Android blocks Accessibility/Notification access for apps installed from a file ("restricted settings"). The permission screen has a "Setting greyed out?" helper; installing from Play Store / Internal testing avoids it.
 - Extra screens beyond the 29 designs: Email login form, Accessibility permission step (same template), Block Apps / Internet Protection / Study Schedule lists, a "Skip" link on permission steps, Sound row + Log out / Delete account in Settings.
-"# SdutySheild" 

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.net.Uri
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -33,13 +34,27 @@ class StudyShieldAccessibilityService : AccessibilityService() {
         "com.snapchat.android" to "snapchat", "com.facebook.katana" to "facebook", "com.facebook.lite" to "facebook"
     )
     private val browsers = setOf(
-        "com.android.chrome", "org.mozilla.firefox", "com.brave.browser", "com.microsoft.emmx",
-        "com.opera.browser", "com.sec.android.app.sbrowser", "com.duckduckgo.mobile.android"
+        "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary",
+        "org.mozilla.firefox", "org.mozilla.firefox_beta", "com.microsoft.emmx",
+        "com.brave.browser", "com.brave.browser_beta", "com.opera.browser",
+        "com.opera.browser.beta", "com.sec.android.app.sbrowser", "com.duckduckgo.mobile.android",
+        "com.kiwibrowser.browser", "com.vivaldi.browser", "com.mi.globalbrowser",
+        "com.miui.browser", "com.vivo.browser", "com.heytap.browser", "com.oppo.browser"
     )
     private val reelKeys = listOf("Reels", "Shorts", "Spotlight")
+    private var blockedPackages = HashSet<String>()
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "blocked") blockedPackages = Store.set(this, "blocked").toHashSet()
+    }
+
+    init {
+        blockedPackages = HashSet()
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        blockedPackages = Store.set(this, "blocked").toHashSet()
+        Store.p(this).registerOnSharedPreferenceChangeListener(prefListener)
         if (Store.focusOn(this)) {
             try { startForegroundService(Intent(this, StudyShieldForegroundService::class.java)) } catch (_: Exception) {}
         }
@@ -51,7 +66,9 @@ class StudyShieldAccessibilityService : AccessibilityService() {
         if (pkg == packageName) return
         curPkg = pkg
         val type = e.eventType
-        if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
+        if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+            type != AccessibilityEvent.TYPE_VIEW_SCROLLED) return
         val stateChanged = type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
 
         val focus = Store.focusOn(this)
@@ -59,7 +76,14 @@ class StudyShieldAccessibilityService : AccessibilityService() {
 
         // ---- Strict Lock: Settings / App Info / Play Store / Device Admin / Power menu ----
         if (strict) {
-            if (pkg in settingsPkgs) return block("Strict Lock: Settings are locked")
+            val tamperText = (e.text?.joinToString(" ") ?: "") + " " + (e.contentDescription?.toString() ?: "")
+            if (pkg in settingsPkgs || pkg.startsWith("com.samsung.android.lool") ||
+                pkg in setOf("com.miui.securitycenter", "com.coloros.safecenter", "com.iqoo.secure") ||
+                tamperText.contains("Study Lock", true) && (tamperText.contains("force stop", true) ||
+                    tamperText.contains("accessibility", true) || tamperText.contains("device admin", true))) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                return block("Strict Lock: Settings are locked")
+            }
             if (pkg == "com.android.vending") return block("Strict Lock: Play Store is locked")
             if (pkg == "com.android.systemui" && stateChanged && looksLikePowerMenu()) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
@@ -68,7 +92,12 @@ class StudyShieldAccessibilityService : AccessibilityService() {
         }
 
         // ---- App blocklist (focus ON) ----
-        if (focus && pkg in Store.set(this, "blocked") && confirmForeground(pkg)) return block("Focus Mode ON")
+        if (focus && pkg in blockedPackages && confirmForeground(pkg) &&
+            pkg != packageName && pkg !in setOf(
+                "com.android.launcher", "com.sec.android.app.launcher", "com.miui.home",
+                "com.coloros.launcher", "com.vivo.launcher", "com.android.phone",
+                "com.google.android.dialer", "com.android.systemui"
+            )) return block("Focus Mode ON")
 
         // ---- Schedules ----
         if (stateChanged && pkg in Store.scheduledBlocked(this) && confirmForeground(pkg)) return block("Scheduled focus time")
@@ -152,6 +181,14 @@ class StudyShieldAccessibilityService : AccessibilityService() {
         val label = labelOf(curPkg)
         Store.logBlocked(this, curPkg, label, reason)
         performGlobalAction(GLOBAL_ACTION_HOME)
+        try {
+            val overlay = Intent(this, BlockOverlayActivity::class.java).apply {
+                putExtra("appName", label)
+                putExtra("reason", reason)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            startActivity(overlay)
+        } catch (_: Exception) {}
         showOverlay(curPkg, label, reason)
     }
 
@@ -242,5 +279,9 @@ class StudyShieldAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() { removeOverlay() }
-    override fun onDestroy() { removeOverlay(); super.onDestroy() }
+    override fun onDestroy() {
+        try { Store.p(this).unregisterOnSharedPreferenceChangeListener(prefListener) } catch (_: Exception) {}
+        removeOverlay()
+        super.onDestroy()
+    }
 }

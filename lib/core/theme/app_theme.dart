@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class C {
-  static const green = Color(0xFF8AFF3C);
+  static const green = Color(0xFF7ED957);
   static const gold = Color(0xFFFFD700); // Strict Lock, PRO Rs.1, trophy, stars
-  static const card = Color(0xFF1E1F20);
-  static const bg = Color(0xFF05110A);
-  static const muted = Color(0xFFB9C2B9);
+  static const card = Color(0xFF1C1C1E);
+  static const bg = Color(0xFF0B0B0C);
+  static const muted = Color(0xFF9B9B9F);
   static const ink = Color(0xFF06210A);
-  static const ok = Color(0xFF5AD66A);
+  static const ok = Color(0xFF7ED957);
 }
 
 class AppTheme {

@@ -89,20 +89,34 @@ object Store {
         } catch (_: Exception) { "" }
     }
 
-    /** Queue of blocked-app events; Flutter drains it and uploads to the backend blocked-log. */
+    /** Queue of blocked-app events. Events retain an ID until Flutter acknowledges a 2xx upload. */
     fun logBlocked(c: Context, pkg: String, label: String, reason: String, action: String = "blocked") {
         val arr = try { JSONArray(p(c).getString("blockedLog", "[]")) } catch (_: Exception) { JSONArray() }
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
-        arr.put(JSONObject().put("packageName", pkg).put("appName", label).put("reason", reason).put("action", action).put("at", fmt.format(java.util.Date())))
+        val id = java.util.UUID.randomUUID().toString()
+        arr.put(JSONObject().put("id", id).put("packageName", pkg).put("appName", label).put("reason", reason).put("action", action).put("at", fmt.format(java.util.Date())))
         val out = JSONArray()
-        for (i in maxOf(0, arr.length() - 200) until arr.length()) out.put(arr.get(i))
+        for (i in maxOf(0, arr.length() - 2000) until arr.length()) out.put(arr.get(i))
         p(c).edit().putString("blockedLog", out.toString()).apply()
     }
 
-    fun drainBlocked(c: Context): String {
-        val s = p(c).getString("blockedLog", "[]") ?: "[]"
-        p(c).edit().putString("blockedLog", "[]").apply()
-        return s
+    fun peekBlocked(c: Context, limit: Int = 100): String {
+        val arr = try { JSONArray(p(c).getString("blockedLog", "[]")) } catch (_: Exception) { JSONArray() }
+        val out = JSONArray()
+        for (i in 0 until minOf(limit, arr.length())) out.put(arr.getJSONObject(i))
+        return out.toString()
+    }
+
+    fun ackBlocked(c: Context, ids: List<String>): String {
+        val arr = try { JSONArray(p(c).getString("blockedLog", "[]")) } catch (_: Exception) { JSONArray() }
+        val ack = ids.toSet()
+        val out = JSONArray()
+        for (i in 0 until arr.length()) {
+            val event = arr.getJSONObject(i)
+            if (!ack.contains(event.optString("id"))) out.put(event)
+        }
+        p(c).edit().putString("blockedLog", out.toString()).apply()
+        return out.toString()
     }
 
     fun usageTodayMs(c: Context, pkg: String): Long {

@@ -130,6 +130,7 @@ class TimerNotifier extends StateNotifier<TimerState> {
   Future<String?> start() async {
     if (state.running || state.loading) return null;
     if (!await Blocker.checkPermission('accessibility')) return 'NEED_ACCESSIBILITY';
+    if (state.strict && !await Blocker.checkPermission('deviceAdmin')) return 'NEED_ADMIN';
     state = state.copy(loading: true);
     try {
       final bl = await ref.read(blocklistProvider.future);

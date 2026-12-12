@@ -1,5 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../services/voice_service.dart';
+import 'providers.dart';
 import 'theme/app_theme.dart';
 
 class Mascot extends StatelessWidget {
@@ -15,28 +19,86 @@ class MascotAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         width: size, height: size, padding: EdgeInsets.all(size * .14),
-        decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF0F2412), border: Border.all(color: const Color(0xFF3F7A35), width: 2)),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: C.bg, border: Border.all(color: const Color(0xFF3A3A3C), width: 2)),
         child: Mascot(size: size * .7),
       );
 }
 
-/// Dark green-black background. plain = flat black (quiz "fixed" screens). glow = rounded green frame.
+/// Full-screen background. Near-black with a soft green glow at the top. No phone-frame border.
 class AppBg extends StatelessWidget {
   final Widget child;
-  final bool plain, glow;
-  const AppBg({super.key, required this.child, this.plain = false, this.glow = false});
+  final bool plain, glow; // glow kept for compatibility (ignored)
+  final bool strong; // stronger green (splash / radar)
+  const AppBg({super.key, required this.child, this.plain = false, this.glow = false, this.strong = false});
   @override
   Widget build(BuildContext context) => Container(
         width: double.infinity, height: double.infinity,
         decoration: BoxDecoration(
-          color: plain ? const Color(0xFF0B0B0C) : null,
-          gradient: plain ? null : const RadialGradient(center: Alignment(0, -.3), radius: 1.3, colors: [Color(0xFF0B3D12), Color(0xFF031A08), Color(0xFF010A04)], stops: [0, .45, 1]),
+          color: C.bg,
+          gradient: plain ? null : RadialGradient(center: const Alignment(0, -.9), radius: 1.2, colors: [strong ? const Color(0xFF122412) : const Color(0xFF101410), C.bg], stops: const [0, 1]),
         ),
-        child: Stack(children: [
-          if (glow) Positioned.fill(child: Padding(padding: const EdgeInsets.all(8), child: DecoratedBox(decoration: BoxDecoration(borderRadius: BorderRadius.circular(38), border: Border.all(color: C.green.withOpacity(.55), width: 1.5), boxShadow: [BoxShadow(color: C.green.withOpacity(.3), blurRadius: 18)])))),
-          SafeArea(child: child),
-        ]),
+        child: SafeArea(child: child),
       );
+}
+
+/// Floating pill nav, kept above the system navigation bar.
+class NavBar extends StatelessWidget {
+  final int index;
+  const NavBar(this.index, {super.key});
+  @override
+  Widget build(BuildContext context) => Positioned(bottom: 14 + MediaQuery.of(context).padding.bottom, left: 0, right: 0, child: Center(child: NavPill(index)));
+}
+
+/// Real app icon from the phone when installed, otherwise a simple branded circle.
+class BrandIcon extends ConsumerWidget {
+  final String pkg;
+  final double size;
+  final bool bundled; // true: use your own PNG from assets/images first (quiz, radar, login)
+  const BrandIcon(this.pkg, {super.key, this.size = 44, this.bundled = false});
+  // package / key -> PNG file name in assets/images (see LOGOS_NEEDED.md)
+  static const assetFor = {
+    'google': 'brand_google', 'com.android.chrome': 'brand_chrome', 'com.google.android.youtube': 'brand_youtube',
+    'com.android.vending': 'brand_playstore', 'com.openai.chatgpt': 'brand_chatgpt', 'com.whatsapp': 'brand_whatsapp',
+    'com.instagram.android': 'brand_instagram', 'com.facebook.katana': 'brand_facebook', 'com.reddit.frontpage': 'brand_reddit',
+    'com.snapchat.android': 'brand_snapchat', 'com.twitter.android': 'brand_x',
+  };
+  // package -> (logo glyph, background, glyph colour)
+  static const _fb = {
+    'com.instagram.android': (Icons.camera_alt, Color(0xFFE1306C), Colors.white),
+    'com.google.android.youtube': (Icons.play_arrow, Colors.white, Color(0xFFFF0000)),
+    'com.facebook.katana': (Icons.public, Color(0xFF1877F2), Colors.white),
+    'com.reddit.frontpage': (Icons.forum, Color(0xFFFF4500), Colors.white),
+    'com.snapchat.android': (Icons.tag_faces, Color(0xFFFFFC00), Colors.black),
+    'com.twitter.android': (Icons.close, Colors.black, Colors.white),
+    'com.whatsapp': (Icons.chat, Color(0xFF25D366), Colors.white),
+    'com.android.vending': (Icons.store, Color(0xFF0E2A1A), Color(0xFF34A853)),
+    'com.android.chrome': (Icons.public, Colors.white, Color(0xFF4285F4)),
+  };
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final a = assetFor[pkg];
+    if (bundled && a != null) {
+      return Image.asset('assets/images/$a.png', width: size, height: size, fit: BoxFit.contain, errorBuilder: (_, __, ___) => _fallback(ref));
+    }
+    return _fallback(ref);
+  }
+
+  Widget _fallback(WidgetRef ref) {
+    final pkg = this.pkg == 'google' ? 'com.android.chrome' : this.pkg;
+    final apps = ref.watch(installedAppsProvider).valueOrNull ?? [];
+    final m = apps.where((a) => a.pkg == pkg);
+    if (m.isNotEmpty && m.first.icon != null) return ClipRRect(borderRadius: BorderRadius.circular(size * .24), child: Image.memory(m.first.icon!, width: size, height: size, gaplessPlayback: true));
+    final f = _fb[pkg];
+    if (f == null) {
+      return Container(width: size, height: size, alignment: Alignment.center, decoration: BoxDecoration(color: const Color(0xFF2A2C2B), borderRadius: BorderRadius.circular(size * .24)), child: Text(pkg.isEmpty ? '?' : pkg.split('.').last[0].toUpperCase(), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * .45)));
+    }
+    final insta = pkg == 'com.instagram.android';
+    return Container(
+      width: size, height: size, alignment: Alignment.center,
+      decoration: BoxDecoration(color: insta ? null : f.$2, gradient: insta ? const LinearGradient(begin: Alignment.bottomLeft, end: Alignment.topRight, colors: [Color(0xFFFEDA75), Color(0xFFFA7E1E), Color(0xFFD62976), Color(0xFF962FBF), Color(0xFF4F5BD5)]) : null, borderRadius: BorderRadius.circular(size * .24)),
+      child: Icon(f.$1, size: size * .52, color: f.$3),
+    );
+  }
 }
 
 class BigButton extends StatelessWidget {
@@ -56,15 +118,83 @@ class BigButton extends StatelessWidget {
   }
 }
 
-class Bubble extends StatelessWidget {
-  final List<List<Object>> parts; // [text, highlighted?]
+/// Speech bubble: words are typed one by one and read aloud (mute with VoiceToggle).
+class Bubble extends StatefulWidget {
+  final List<List<Object>> parts; // [text, highlight?]
   final double fs;
-  const Bubble(this.parts, {super.key, this.fs = 18});
+  final bool speak, center;
+  const Bubble(this.parts, {super.key, this.fs = 18, this.speak = true, this.center = false});
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-        decoration: BoxDecoration(color: const Color(0xFF242526), borderRadius: BorderRadius.circular(20)),
-        child: Text.rich(TextSpan(style: TextStyle(fontSize: fs, height: 1.3, fontWeight: FontWeight.w500), children: [for (final p in parts) TextSpan(text: p[0] as String, style: p[1] == true ? const TextStyle(color: Color(0xFF7CD957)) : p[1] == 'red' ? const TextStyle(color: Color(0xFFE5384F)) : null)])),
+  State<Bubble> createState() => _BubbleState();
+}
+
+class _BubbleState extends State<Bubble> {
+  Timer? _t;
+  int _n = 0;
+  late final List<(String, Object)> _tok = [for (final p in widget.parts) for (final m in RegExp(r'\s*\S+\s*').allMatches(p[0] as String)) (m.group(0)!, p[1])];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.speak) Voice.speak(widget.parts.map((p) => p[0] as String).join().replaceAll(RegExp(r'\s+'), ' '), this);
+    _t = Timer.periodic(const Duration(milliseconds: 140), (t) {
+      if (_n >= _tok.length) return t.cancel();
+      setState(() => _n++);
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    if (widget.speak) Voice.stopFor(this);
+    super.dispose();
+  }
+
+  TextSpan _span(int n) => TextSpan(style: TextStyle(fontSize: widget.fs, height: 1.3, fontWeight: FontWeight.w500), children: [
+        for (var i = 0; i < n && i < _tok.length; i++) TextSpan(text: _tok[i].$1, style: _tok[i].$2 == true ? const TextStyle(color: Color(0xFF7ED957)) : _tok[i].$2 == 'red' ? const TextStyle(color: Color(0xFFE5384F)) : null),
+      ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final al = widget.center ? TextAlign.center : TextAlign.start;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+      decoration: BoxDecoration(color: const Color(0xFF242526), borderRadius: BorderRadius.circular(20)),
+      child: Stack(children: [Opacity(opacity: 0, child: Text.rich(_span(_tok.length), textAlign: al)), Text.rich(_span(_n), textAlign: al)]),
+    );
+  }
+}
+
+/// Speaker on/off for the spoken guide.
+class VoiceToggle extends StatefulWidget {
+  const VoiceToggle({super.key});
+  @override
+  State<VoiceToggle> createState() => _VoiceToggleState();
+}
+
+class _VoiceToggleState extends State<VoiceToggle> {
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: Voice.enabled ? 'Mute voice' : 'Unmute voice',
+        onPressed: () async {
+          await Voice.setEnabled(!Voice.enabled);
+          if (mounted) setState(() {});
+        },
+        icon: Icon(Voice.enabled ? Icons.volume_up : Icons.volume_off, color: C.muted),
+      );
+}
+
+/// Real multi-colour Google "G".
+class GoogleG extends StatelessWidget {
+  final double size;
+  const GoogleG({super.key, this.size = 22});
+  @override
+  Widget build(BuildContext context) => Image.asset('assets/images/brand_google.png', width: size, height: size, fit: BoxFit.contain, errorBuilder: (_, __, ___) => _glyph());
+
+  Widget _glyph() => ShaderMask(
+        blendMode: BlendMode.srcIn,
+        shaderCallback: (r) => const SweepGradient(colors: [Color(0xFF4285F4), Color(0xFF34A853), Color(0xFFFBBC05), Color(0xFFEA4335), Color(0xFF4285F4)], stops: [0, .25, .5, .75, 1]).createShader(r),
+        child: Icon(Icons.public, size: size, color: Colors.white),
       );
 }
 
@@ -87,15 +217,15 @@ class NavPill extends StatelessWidget {
     const items = [(Icons.home_outlined, 'Home', '/home'), (Icons.emoji_events_outlined, 'Achievement', '/achievements'), (Icons.settings_outlined, 'Setting', '/settings')];
     return Container(
       width: 244, height: 62,
-      decoration: BoxDecoration(color: const Color(0xCC121E14), borderRadius: BorderRadius.circular(31), border: Border.all(color: C.green.withOpacity(.5)), boxShadow: [BoxShadow(color: C.green.withOpacity(.25), blurRadius: 18)]),
+      decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(31), border: Border.all(color: const Color(0xFF242426))),
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
         for (var i = 0; i < 3; i++)
           InkWell(
             borderRadius: BorderRadius.circular(24),
             onTap: () => i == index ? null : context.go(items[i].$3),
             child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(items[i].$1, size: 21, color: i == index ? C.green : const Color(0xFFD8E6D8)),
-              Text(items[i].$2, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: i == index ? C.green : const Color(0xFFD8E6D8))),
+              Icon(items[i].$1, size: 21, color: i == index ? C.green : Colors.white),
+              Text(items[i].$2, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: i == index ? C.green : Colors.white)),
               if (i == index) Container(margin: const EdgeInsets.only(top: 2), width: 4, height: 4, decoration: const BoxDecoration(color: C.green, shape: BoxShape.circle)),
             ])),
           ),

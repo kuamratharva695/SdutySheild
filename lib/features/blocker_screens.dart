@@ -21,7 +21,12 @@ class _Ap extends ConsumerState<AppsScreen> {
   Future<void> _toggle(String pkg, String name, bool on) => guard(context, () => ref.read(blocklistProvider.notifier).mutate((b) {
         final l = b['apps'] as List;
         if (on) {
-          if (!l.any((x) => x['packageName'] == pkg)) l.add({'packageName': pkg, 'name': name, 'limitMinutes': 0});
+          final i = l.indexWhere((x) => x['packageName'] == pkg);
+          if (i >= 0) {
+            l[i]['limitOnly'] = false;
+          } else {
+            l.add({'packageName': pkg, 'name': name, 'limitMinutes': 0});
+          }
         } else {
           l.removeWhere((x) => x['packageName'] == pkg);
         }
@@ -52,7 +57,7 @@ class _Ap extends ConsumerState<AppsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Block Apps')),
       body: AppBg(child: AsyncView(value: bl, onRetry: () => ref.invalidate(blocklistProvider), builder: (b) {
-        final sel = {for (final a in (b['apps'] as List)) a['packageName'] as String: Map<String, dynamic>.from(a)};
+        final sel = {for (final a in (b['apps'] as List)) if (a['limitOnly'] != true) a['packageName'] as String: Map<String, dynamic>.from(a)};
         final catPk = cat.map((c) => c['packageName']).toSet();
         return ListView(padding: const EdgeInsets.all(16), children: [
           const Text('Popular distractions', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),

@@ -77,7 +77,7 @@ class _Pw extends ConsumerState<PaywallScreen> {
           const Text('After that you can choose to continue', textAlign: TextAlign.center, style: TextStyle(fontSize: 14)),
           const SizedBox(height: 8),
           Center(child: Chip(avatar: const Icon(Icons.shield_outlined, size: 16, color: C.muted), label: const Text('Cancel Anytime', style: TextStyle(color: C.muted)), backgroundColor: const Color(0xFF1A2A1E), side: BorderSide.none)),
-          if (t != null) Container(margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: const Color(0xFF0F1A12), borderRadius: BorderRadius.circular(22), border: Border.all(color: C.green.withOpacity(.25))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (t != null) Container(margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: const Color(0xFF0F1A12), borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.transparent)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [CircleAvatar(backgroundColor: const Color(0xFF7A5A4A), child: Text(t['name']![0])), const SizedBox(width: 12), Expanded(child: Text(t['name']!, style: const TextStyle(fontWeight: FontWeight.w700))), const Text('★★★★★', style: TextStyle(color: C.gold, letterSpacing: 2))]),
             const SizedBox(height: 10),
             Text(t['text']!, style: const TextStyle(color: C.muted, height: 1.35)),

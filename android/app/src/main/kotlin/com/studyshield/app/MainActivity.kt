@@ -14,6 +14,9 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Base64
+import android.Manifest
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -22,11 +25,29 @@ import java.io.ByteArrayOutputStream
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.studyshield.app/blocker"
+    private val permissionChannelName = "com.studyshield.app/permissions"
     private var channel: MethodChannel? = null
+    private var permissionChannel: MethodChannel? = null
+    private var notificationRequestPending: MethodChannel.Result? = null
     private var pendingRoute: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        permissionChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, permissionChannelName)
+        permissionChannel!!.setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "checkPermission" -> result.success(checkPermission(call.argument<String>("type") ?: ""))
+                    "openPermission" -> { openPermission(call.argument<String>("type") ?: "", result); }
+                    "setOemAutostartEnabled" -> {
+                        Store.p(this).edit().putBoolean("oemAutostartEnabled", call.argument<Boolean>("enabled") == true).apply()
+                        result.success(true)
+                    }
+                    "isSideloaded" -> result.success(isSideloaded())
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) { result.error("PERMISSION_ERROR", e.message, null) }
+        }
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
         channel!!.setMethodCallHandler { call, result ->
             try {
@@ -59,6 +80,12 @@ class MainActivity : FlutterActivity() {
                     "isStrictLockOn" -> result.success(Store.focusOn(this) && Store.strict(this))
                     "checkPermission" -> result.success(check(call.argument<String>("type") ?: ""))
                     "openPermission" -> { openPermission(call.argument<String>("type") ?: ""); result.success(true) }
+                    "isSideloaded" -> result.success(isSideloaded())
+                    "getUsageToday" -> {
+                        val out = HashMap<String, Long>()
+                        call.argument<Map<String, Any?>>("packages")?.keys?.forEach { pkg -> out[pkg] = Store.usageTodayMs(this, pkg) }
+                        result.success(out)
+                    }
                     "saveConfig" -> { saveConfig(call); result.success(true) }
                     "saveSchedules" -> {
                         Store.p(this).edit().putString("schedules", call.argument<String>("json") ?: "[]").apply()
@@ -82,7 +109,8 @@ class MainActivity : FlutterActivity() {
                             if (intent.resolveActivity(packageManager) != null) { startActivity(intent); result.success(true) } else result.success(false)
                         }
                     }
-                    "drainBlockedLog" -> result.success(Store.drainBlocked(this))
+                    "peekBlockedLog" -> result.success(Store.peekBlocked(this, (call.argument<Number>("limit") ?: 100).toInt()))
+                    "ackBlockedLog" -> result.success(Store.ackBlocked(this, call.argument<List<String>>("ids") ?: emptyList()))
                     "getLaunchRoute" -> { result.success(pendingRoute); pendingRoute = null }
                     else -> result.notImplemented()
                 }
@@ -123,6 +151,9 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun check(type: String): Boolean = when (type) {
+        "notifications" -> Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        "oemAutostart" -> Store.p(this).getBoolean("oemAutostartEnabled", false)
         "usage" -> {
             val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
             val mode = if (Build.VERSION.SDK_INT >= 29) ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName)
@@ -155,6 +186,112 @@ class MainActivity : FlutterActivity() {
             else -> return
         }
         startActivity(i)
+    }
+
+    private fun checkPermission(type: String): Boolean = when (type) {
+        "notifications" -> Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        "usage" -> {
+            val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            val mode = if (Build.VERSION.SDK_INT >= 29) ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName)
+            else @Suppress("DEPRECATION") ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName)
+            mode == AppOpsManager.MODE_ALLOWED
+        }
+        "overlay" -> Settings.canDrawOverlays(this)
+        "accessibility" -> check(type)
+        "notificationListener" -> check(type)
+        "deviceAdmin" -> check(type)
+        "battery" -> check(type)
+        "oemAutostart" -> Store.p(this).getBoolean("oemAutostartEnabled", false)
+        "appInfo" -> true
+        else -> false
+    }
+
+    private fun openPermission(type: String, result: MethodChannel.Result) {
+        try {
+            if (type == "notifications" && Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                notificationRequestPending = result
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10421)
+                return
+            }
+            val intent = when (type) {
+                "usage" -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply { data = Uri.parse("package:$packageName") }
+                "overlay" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                "accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                "notificationListener" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+                "deviceAdmin" -> Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                    putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(this@MainActivity, StudyShieldDeviceAdmin::class.java))
+                    putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Prevents removal of Study Lock while Strict Lock is ON.")
+                }
+                "appInfo" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                "oemAutostart" -> oemAutoStartIntent()
+                else -> null
+            }
+            if (intent != null) {
+                try { startActivity(intent) } catch (_: Exception) {
+                    if (type == "usage") startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                    else if (type == "battery") startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    else startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }
+            }
+            result.success(true)
+        } catch (_: Exception) { result.success(false) }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 10421) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+            notificationRequestPending?.success(granted)
+            notificationRequestPending = null
+        }
+    }
+
+    private fun isSideloaded(): Boolean {
+        return try {
+            val installing = if (Build.VERSION.SDK_INT >= 30) packageManager.getInstallSourceInfo(packageName).installingPackageName else
+                @Suppress("DEPRECATION") packageManager.getInstallerPackageName(packageName)
+            installing.isNullOrBlank()
+        } catch (_: Exception) { true }
+    }
+
+    private fun oemAutoStartIntent(): Intent {
+        val brand = (Build.MANUFACTURER + " " + Build.BRAND).lowercase()
+        val candidates = when {
+            brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco") -> listOf(
+                "com.miui.securitycenter/com.miui.permcenter.autostart.AutoStartManagementActivity",
+                "com.miui.securitycenter/com.miui.securityscan.MainActivity"
+            )
+            brand.contains("oppo") || brand.contains("realme") -> listOf(
+                "com.coloros.phonemanager/com.coloros.phonemanager.StartupAppGuideActivity",
+                "com.coloros.safecenter/com.coloros.safecenter.permission.startup.StartupAppListActivity"
+            )
+            brand.contains("vivo") || brand.contains("iqoo") -> listOf(
+                "com.iqoo.secure/com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity",
+                "com.vivo.permissionmanager/com.vivo.permissionmanager.activity.BgStartUpManagerActivity"
+            )
+            brand.contains("oneplus") -> listOf(
+                "com.oneplus.security/com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity",
+                "com.oneplus.security/com.oneplus.security.autoboot.AutoBootAppActivity"
+            )
+            brand.contains("samsung") -> listOf(
+                "com.samsung.android.lool/com.samsung.android.sm.ui.battery.BatteryActivity",
+                "com.samsung.android.sm_cn/com.samsung.android.sm.ui.battery.BatteryActivity"
+            )
+            brand.contains("huawei") || brand.contains("honor") -> listOf(
+                "com.huawei.systemmanager/com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+                "com.huawei.systemmanager/com.huawei.systemmanager.optimize.process.ProtectActivity"
+            )
+            else -> emptyList()
+        }
+        for (candidate in candidates) {
+            val parts = candidate.split("/")
+            val intent = Intent().setComponent(ComponentName(parts[0], parts[1])).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (intent.resolveActivity(packageManager) != null) return intent
+        }
+        return Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
     private fun loadApps(result: MethodChannel.Result) {

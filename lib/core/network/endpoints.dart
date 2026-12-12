@@ -2,6 +2,7 @@ class Endpoints {
   static const register = '/auth/register';
   static const login = '/auth/login';
   static const google = '/auth/google';
+  static const guest = '/auth/guest';
   static const me = '/auth/me';
   static const profile = '/user/profile';
   static const deleteUser = '/user';

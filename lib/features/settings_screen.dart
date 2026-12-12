@@ -8,7 +8,17 @@ import '../core/widgets.dart';
 import '../services/blocker_service.dart';
 import '../services/timer_service.dart';
 
-// 19 Settings
+const _shorts = [
+  ('YouTube Shorts', 'com.google.android.youtube', 'youtube'),
+  ('IG Reels', 'com.instagram.android', 'instagram'),
+  ('Snapchat Spotlight', 'com.snapchat.android', 'snapchat'),
+  ('Facebook Reels', 'com.facebook.katana', 'facebook'),
+];
+const _distracting = {'com.google.android.youtube', 'com.instagram.android', 'in.mohalla.video', 'com.facebook.katana', 'com.snapchat.android', 'com.reddit.frontpage', 'com.twitter.android', 'com.zhiliaoapp.musically'};
+
+String _mins(int m) => m >= 60 ? '${m ~/ 60} hour${m ~/ 60 > 1 ? 's' : ''}${m % 60 > 0 ? ' ${m % 60} mins' : ''}' : '$m mins';
+
+// Settings: profile, Blocks (limits, Shorts, websites, apps), Strict mode protections, Schedule, toggles
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
   @override
@@ -19,18 +29,21 @@ class _St extends ConsumerState<SettingsScreen> {
   Map<String, dynamic>? _s;
   bool _busy = false;
 
-  static const _rows = [
-    ('strictLock', Icons.lock, 'Strict Lock', 'Block all distracting apps forcefully', Color(0xFFC99A14), null),
-    ('blockApps', Icons.apps, 'Block Apps', 'Select apps to block during study', Color(0xFF3B3FB0), '/apps'),
-    ('blockNotifications', Icons.notifications, 'Block Notifications', 'Silence notifications while studying', Color(0xFF8B2A1A), null),
-    ('studySchedule', Icons.schedule, 'Study Schedule', 'Set timed study sessions', Color(0xFF1F2F6A), '/schedule'),
-    ('youtubeStudyMode', Icons.play_arrow, 'YouTube Study Mode', 'Only allow educational videos', Color(0xFF7A1C1C), null),
-    ('internetProtection', Icons.shield, 'Internet Protection', 'Block unsafe websites & content', Color(0xFF2A4D8F), '/websites'),
-    ('uninstallProtection', Icons.lock, 'Uninstall Protection', 'Prevent app from being uninstalled', Color(0xFFA32A2A), null),
-    ('sound', Icons.volume_up, 'Sound', 'Focus music while studying', Color(0xFF2A6B3A), null),
-  ];
-
   Future<void> _toggle(String k, bool v) async {
+    if (v && k == 'strictLock') {
+      if (!await Blocker.checkPermission('accessibility')) {
+        if (!mounted) return;
+        toast(context, 'Strict Lock needs Accessibility first');
+        context.push('/perm/accessibility');
+        return;
+      }
+      if (!await Blocker.checkPermission('deviceAdmin')) {
+        if (!mounted) return;
+        toast(context, 'Activate Device Admin so Strict Lock cannot be bypassed by uninstalling, then switch it on again');
+        await Blocker.openPermission('deviceAdmin');
+        return;
+      }
+    }
     if (v && k == 'blockNotifications' && !await Blocker.checkPermission('notificationListener')) {
       toast(context, 'Allow Notification Access, then come back');
       await Blocker.openPermission('notificationListener');
@@ -47,8 +60,7 @@ class _St extends ConsumerState<SettingsScreen> {
     try {
       final saved = await ref.read(repoProvider).saveSettings(_s!);
       ref.invalidate(settingsProvider);
-      final bl = await ref.read(blocklistProvider.future);
-      await syncNativeWith(saved, bl);
+      await syncNativeWith(saved, await ref.read(blocklistProvider.future));
       if (mounted) toast(context, 'Settings saved');
     } catch (e) {
       if (mounted) toast(context, e.toString());
@@ -57,22 +69,95 @@ class _St extends ConsumerState<SettingsScreen> {
     }
   }
 
+  Future<void> _setLimit(String pkg, String name, int cur) async {
+    double v = cur > 0 ? cur.toDouble() : 30;
+    final res = await showDialog<int>(context: context, builder: (d) => StatefulBuilder(builder: (c, set) => AlertDialog(
+      title: Text('Daily limit: $name'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [Text(_mins(v.round()), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)), Slider(value: v, min: 5, max: 240, divisions: 47, activeColor: C.green, onChanged: (x) => set(() => v = x))]),
+      actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), TextButton(onPressed: () => Navigator.pop(d, v.round()), child: const Text('Save'))],
+    )));
+    if (res == null || !mounted) return;
+    await guard(context, () => ref.read(blocklistProvider.notifier).mutate((b) {
+          final l = b['apps'] as List;
+          final i = l.indexWhere((a) => a['packageName'] == pkg);
+          if (i >= 0) {
+            l[i]['limitMinutes'] = res;
+          } else {
+            l.add({'packageName': pkg, 'name': name, 'limitMinutes': res, 'limitOnly': true});
+          }
+        }));
+  }
+
+  void _addApp() async {
+    final usage = await Blocker.getUsageToday();
+    if (!mounted) return;
+    String q = '';
+    showModalBottomSheet(
+      context: context, isScrollControlled: true, backgroundColor: const Color(0xFF161716),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (c) => StatefulBuilder(builder: (c, set) => SizedBox(height: MediaQuery.of(c).size.height * .85, child: Consumer(builder: (c, ref, _) {
+        final all = ref.watch(installedAppsProvider).valueOrNull ?? [];
+        final list = all.where((a) => a.name.toLowerCase().contains(q)).toList()..sort((a, b) => (usage[b.pkg] ?? 0).compareTo(usage[a.pkg] ?? 0));
+        final dis = list.where((a) => _distracting.contains(a.pkg)).toList(), rest = list.where((a) => !_distracting.contains(a.pkg)).toList();
+        Widget row(AppInfo a) => ListTile(
+              leading: appIconW(a), title: Text(a.name, style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: (usage[a.pkg] ?? 0) > 0 ? Text(_mins(usage[a.pkg]!), style: const TextStyle(color: C.muted)) : null,
+              trailing: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), decoration: BoxDecoration(color: const Color(0xFF2B2C2B), borderRadius: BorderRadius.circular(18)), child: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.add, size: 18), SizedBox(width: 4), Text('Add')])),
+              onTap: () { Navigator.pop(c); _setLimit(a.pkg, a.name, 0); },
+            );
+        return Column(children: [
+          Padding(padding: const EdgeInsets.fromLTRB(20, 18, 12, 8), child: Row(children: [const Expanded(child: Text('Select an app to add limit', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700))), IconButton(onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close))])),
+          Padding(padding: const EdgeInsets.all(16), child: TextField(onChanged: (v) => set(() => q = v.toLowerCase()), decoration: const InputDecoration(hintText: 'Search apps', prefixIcon: Icon(Icons.search)))),
+          Expanded(child: ListView(children: [
+            if (dis.isNotEmpty) const Padding(padding: EdgeInsets.fromLTRB(20, 4, 20, 4), child: Text('Distracting', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+            for (final a in dis) row(a),
+            if (rest.isNotEmpty) const Padding(padding: EdgeInsets.fromLTRB(20, 12, 20, 4), child: Text('All apps', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+            for (final a in rest) row(a),
+          ])),
+        ]);
+      }))),
+    );
+  }
+
+  Widget appIconW(AppInfo a) => a.icon == null ? const CircleAvatar(child: Icon(Icons.android)) : ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.memory(a.icon!, width: 40, height: 40, gaplessPlayback: true));
+
+  Widget _title(String t, {Widget? trailing}) => Padding(padding: const EdgeInsets.fromLTRB(2, 18, 2, 10), child: Row(children: [Expanded(child: Text(t, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))), if (trailing != null) trailing]));
+
+  Widget _card({required Widget child, VoidCallback? onTap, Color? color, Color? border}) => Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        decoration: BoxDecoration(color: color ?? C.card, borderRadius: BorderRadius.circular(18), border: border == null ? null : Border.all(color: border)),
+        child: InkWell(borderRadius: BorderRadius.circular(18), onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), child: child)),
+      );
+
+  Widget _addPill(bool on, VoidCallback f) => InkWell(borderRadius: BorderRadius.circular(18), onTap: f, child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9), decoration: BoxDecoration(color: on ? const Color(0xFF1F3D1F) : const Color(0xFF2B2C2B), borderRadius: BorderRadius.circular(18)), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(on ? Icons.check : Icons.add, size: 18, color: on ? C.green : Colors.white), const SizedBox(width: 4), Text(on ? 'Added' : 'Add', style: TextStyle(color: on ? C.green : Colors.white))])));
+
+  Widget _switchCard(String k, String t, String sub, {bool gold = false, bool danger = false, bool lockedRow = false}) => _card(
+        color: danger ? const Color(0xFF2A1111) : null, border: danger ? Colors.redAccent.withOpacity(.5) : null,
+        child: Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: danger ? const Color(0xFFFF6B6B) : Colors.white)), const SizedBox(height: 2), Text(sub, style: const TextStyle(fontSize: 13, color: C.muted))])),
+          Switch(value: _s![k] == true, activeColor: gold ? C.gold : C.ok, onChanged: lockedRow ? null : (v) => _toggle(k, v)),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final st = ref.watch(settingsProvider);
+    final bl = ref.watch(blocklistProvider).valueOrNull;
     final user = ref.watch(authProvider);
     final locked = ref.watch(timerProvider).locked;
     _s ??= st.valueOrNull == null ? null : Map<String, dynamic>.from(st.value!);
+    final apps = ((bl?['apps'] ?? []) as List).map((a) => Map<String, dynamic>.from(a)).toList();
+    final limited = apps.where((a) => ((a['limitMinutes'] ?? 0) as num) > 0).toList();
+    final reels = Map<String, dynamic>.from(((bl?['extra'] ?? {}) as Map)['reels'] ?? {});
     return Scaffold(
       body: Stack(children: [
-        AppBg(glow: true, child: _s == null ? AsyncView(value: st, onRetry: () => ref.invalidate(settingsProvider), builder: (_) => const SizedBox()) : ListView(padding: const EdgeInsets.fromLTRB(30, 10, 30, 130), children: [
+        AppBg(child: _s == null ? AsyncView(value: st, onRetry: () => ref.invalidate(settingsProvider), builder: (_) => const SizedBox()) : ListView(padding: EdgeInsets.fromLTRB(20, 10, 20, 130 + MediaQuery.of(context).padding.bottom), children: [
           Row(children: [const MascotAvatar(size: 44), const SizedBox(width: 10), const Text('Study Lock', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)), const Spacer(), const Text('Settings', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800))]),
           const SizedBox(height: 14),
-          Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xCC141C16), borderRadius: BorderRadius.circular(18), border: Border.all(color: C.green.withOpacity(.25))), child: Row(children: [
-            const MascotAvatar(size: 68), const SizedBox(width: 14),
+          _card(child: Row(children: [
+            const MascotAvatar(size: 64), const SizedBox(width: 14),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${user?['name'] ?? ''}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
-              Text('${user?['email'] ?? ''}', style: const TextStyle(color: C.green, fontSize: 12)),
+              Text('${user?['email'] ?? ''}'.contains('guest.studylock.app') ? 'Guest account' : '${user?['email'] ?? ''}', style: const TextStyle(color: C.muted, fontSize: 13)),
               const SizedBox(height: 6),
               InkWell(borderRadius: BorderRadius.circular(12), onTap: () async {
                 final c = TextEditingController(text: '${user?['name'] ?? ''}');
@@ -81,35 +166,53 @@ class _St extends ConsumerState<SettingsScreen> {
               }, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3), decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: C.green.withOpacity(.5))), child: const Text('Edit Profile', style: TextStyle(color: C.green, fontSize: 12, fontWeight: FontWeight.w600)))),
             ])),
           ])),
-          const SizedBox(height: 12),
-          for (final r in _rows)
-            Builder(builder: (_) {
-              final danger = r.$1 == 'uninstallProtection', gold = r.$1 == 'strictLock';
-              final on = _s![r.$1] == true;
-              final lockedRow = locked && (gold || danger);
-              return Container(
-                margin: const EdgeInsets.only(bottom: 7), height: 54,
-                decoration: BoxDecoration(color: danger ? const Color(0xFF2A1111) : const Color(0xCC141C16), borderRadius: BorderRadius.circular(16), border: Border.all(color: danger ? Colors.redAccent.withOpacity(.6) : C.green.withOpacity(.2))),
-                child: InkWell(borderRadius: BorderRadius.circular(16), onTap: r.$6 == null ? null : () => context.push(r.$6!), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
-                  CircleAvatar(radius: 17, backgroundColor: r.$5, child: Icon(r.$2, size: 18, color: Colors.white)),
-                  const SizedBox(width: 12),
-                  Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [Text(r.$3, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: danger ? const Color(0xFFFF6B6B) : Colors.white)), Text(r.$4, style: const TextStyle(fontSize: 11.5, color: C.muted))])),
-                  if (danger) const Padding(padding: EdgeInsets.only(right: 6), child: Text('DANGER', style: TextStyle(color: Color(0xFFFF6B6B), fontSize: 10, fontWeight: FontWeight.w800))),
-                  Switch(value: on, activeColor: gold ? C.gold : C.ok, activeTrackColor: gold ? C.gold.withOpacity(.5) : null, onChanged: lockedRow ? null : (v) => _toggle(r.$1, v)),
-                ]))),
-              );
-            }),
-          const SizedBox(height: 4),
+
+          _title('App Limits', trailing: InkWell(onTap: _addApp, child: const Row(children: [Icon(Icons.add, color: C.green, size: 20), SizedBox(width: 4), Text('Add App', style: TextStyle(color: C.green, fontSize: 16))]))),
+          if (limited.isEmpty) _card(child: const Text('No app limits yet. Tap "Add App" to set a daily limit.', style: TextStyle(color: C.muted))),
+          for (final a in limited) _card(onTap: () => _setLimit(a['packageName'], '${a['name'] ?? a['packageName']}', (a['limitMinutes'] as num).toInt()), child: Row(children: [
+            BrandIcon(a['packageName'], size: 44), const SizedBox(width: 14),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${a['name'] ?? a['packageName']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)), Text('${_mins((a['limitMinutes'] as num).toInt())} Limit', style: const TextStyle(color: C.muted))])),
+            IconButton(tooltip: 'Remove limit', icon: const Icon(Icons.delete_outline, color: Colors.redAccent), onPressed: () => guard(context, () => ref.read(blocklistProvider.notifier).mutate((b) {
+                  final l = b['apps'] as List;
+                  final i = l.indexWhere((x) => x['packageName'] == a['packageName']);
+                  if (i < 0) return;
+                  l[i]['limitOnly'] == true ? l.removeAt(i) : l[i]['limitMinutes'] = 0;
+                }))),
+          ])),
+
+          _title('Block Shorts'),
+          for (final r in _shorts) _card(child: Row(children: [
+            BrandIcon(r.$2, size: 44), const SizedBox(width: 14), Expanded(child: Text(r.$1, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
+            _addPill(reels[r.$3] == true, () => guard(context, () => ref.read(blocklistProvider.notifier).mutate((b) => ((b['extra'] as Map)['reels'] as Map)[r.$3] = reels[r.$3] != true))),
+          ])),
+
+          _title('Other blocks'),
+          _card(onTap: () => context.push('/websites'), child: Row(children: [const Icon(Icons.public, size: 40, color: C.muted), const SizedBox(width: 14), const Expanded(child: Text('Block Websites', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600))), _addPill(((bl?['extra'] ?? {}) as Map)['websites'] is List && (((bl?['extra'] as Map)['websites']) as List).isNotEmpty, () => context.push('/websites'))])),
+          _card(onTap: () => context.push('/apps'), child: Row(children: [const Icon(Icons.apps, size: 40, color: C.muted), const SizedBox(width: 14), Expanded(child: Text('Select Apps to Block  (${apps.where((a) => a['limitOnly'] != true).length})', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))), const Icon(Icons.chevron_right)])),
+
+          _title('Strict mode protections'),
+          _switchCard('uninstallProtection', 'Block Study Lock app uninstall', 'Cannot uninstall or log out of the Study Lock app', danger: true, lockedRow: locked),
+          _switchCard('blockSplitScreen', 'Block split screen', 'Cannot use blocked apps in split screen'),
+          _switchCard('blockFloatingWindow', 'Block floating window', 'Cannot use blocked apps in floating window'),
+
+          _title('Study'),
+          _card(onTap: () => context.push('/schedule'), child: Row(children: [const Icon(Icons.calendar_month, size: 34, color: C.muted), const SizedBox(width: 14), const Expanded(child: Text('Schedule', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600))), const Icon(Icons.chevron_right)])),
+          _switchCard('strictLock', 'Strict Lock', 'Block all distracting apps forcefully', gold: true, lockedRow: locked),
+          _switchCard('blockApps', 'Block Apps', 'Select apps to block during study'),
+          _switchCard('blockNotifications', 'Block Notifications', 'Silence notifications while studying'),
+          _switchCard('internetProtection', 'Internet Protection', 'Block unsafe websites & content'),
+          _switchCard('sound', 'Sound', 'Focus music while studying'),
+          const SizedBox(height: 6),
           BigButton(_busy ? 'Saving...' : 'Save Settings', _busy ? null : _save),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            TextButton(onPressed: locked ? null : () async { await ref.read(authProvider.notifier).logout(); if (context.mounted) context.go('/login'); }, child: const Text('Log out', style: TextStyle(color: C.muted))),
+            TextButton(onPressed: locked ? null : () async { await ref.read(authProvider.notifier).logout(); if (context.mounted) context.go('/radar'); }, child: const Text('Log out', style: TextStyle(color: C.muted))),
             TextButton(onPressed: locked ? null : () async {
               final ok = await showDialog<bool>(context: context, builder: (d) => AlertDialog(title: const Text('Delete account'), content: const Text('This permanently deletes your account and all data.'), actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')), TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Delete', style: TextStyle(color: Colors.redAccent)))])) ?? false;
-              if (ok && context.mounted) await guard(context, () async { await ref.read(authProvider.notifier).deleteAccount(); if (context.mounted) context.go('/login'); });
+              if (ok && context.mounted) await guard(context, () async { await ref.read(authProvider.notifier).deleteAccount(); if (context.mounted) context.go('/radar'); });
             }, child: const Text('Delete account', style: TextStyle(color: Colors.redAccent))),
           ]),
         ])),
-        const Positioned(bottom: 28, left: 0, right: 0, child: Center(child: NavPill(2))),
+        const NavBar(2),
       ]),
     );
   }

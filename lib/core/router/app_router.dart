@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/achievements_screen.dart';
@@ -9,6 +10,7 @@ import '../../features/milestone_screen.dart';
 import '../../features/paywall_screen.dart';
 import '../../features/perm_screens.dart';
 import '../../features/quiz_screens.dart';
+import '../../features/slides_screens.dart';
 import '../../features/schedule_screen.dart';
 import '../../features/settings_screen.dart';
 
@@ -17,13 +19,15 @@ final routerProvider = Provider<GoRouter>((ref) => GoRouter(
       initialLocation: '/splash',
       routes: [
         GoRoute(path: '/splash', builder: (_, __) => const SplashScreen()),
-        GoRoute(path: '/intro', builder: (_, __) => const IntroScreen()),
-        GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
+        GoRoute(path: '/coach', builder: (_, __) => const CoachScreen()),
+        GoRoute(path: '/slides/:i', builder: (_, s) => SlideScreen(key: ValueKey('slide_${s.pathParameters['i']}'), index: int.tryParse(s.pathParameters['i'] ?? '0') ?? 0)),
         GoRoute(path: '/email', builder: (_, __) => const EmailAuthScreen()),
         GoRoute(path: '/radar', builder: (_, __) => const RadarScreen()),
-        GoRoute(path: '/quiz/:i', builder: (_, s) => QuizScreen(index: int.tryParse(s.pathParameters['i'] ?? '0') ?? 0)),
+        GoRoute(path: '/quiz/:i', builder: (_, s) => QuizScreen(key: ValueKey('quiz_${s.pathParameters['i']}'), index: int.tryParse(s.pathParameters['i'] ?? '0') ?? 0)),
+        GoRoute(path: '/perm/fix', builder: (_, __) => const RestrictedGuideScreen()),
+        GoRoute(path: '/permissions', builder: (_, __) => const PermissionWizardScreen()),
         GoRoute(path: '/perm/guide', builder: (_, __) => const PopupGuideScreen()),
-        GoRoute(path: '/perm/:step', builder: (_, s) => PermStepScreen(step: s.pathParameters['step'] ?? 'usage')),
+        GoRoute(path: '/perm/:step', builder: (_, s) => PermStepScreen(key: ValueKey('perm_${s.pathParameters['step']}'), step: s.pathParameters['step'] ?? 'usage')),
         GoRoute(path: '/gift', builder: (_, __) => const GiftScreen()),
         GoRoute(path: '/pro', builder: (_, __) => const PaywallScreen()),
         GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),

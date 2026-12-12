@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -47,6 +46,11 @@ class AuthNotifier extends StateNotifier<Map<String, dynamic>?> {
 
   Future<void> register(String n, String e, String p) async {
     state = await _r.register(n, e, p);
+    PushService.registerToken(_r);
+  }
+
+  Future<void> guest() async {
+    state = await _r.guest();
     PushService.registerToken(_r);
   }
 
@@ -157,9 +161,10 @@ Future<void> syncNativeWith(Map<String, dynamic>? s, Map<String, dynamic> bl) as
     final pk = (m['apps'] as List).map((a) => a['packageName']).toList();
     ex['notificationApps'] = s['blockNotifications'] == true ? pk : [];
     m['notificationBlock'] = s['blockNotifications'] == true && pk.isNotEmpty;
-    (ex['reels'] as Map)['youtube'] = s['youtubeStudyMode'] == true;
-    m['reelsBlock'] = s['youtubeStudyMode'] == true;
+    final reels = ex['reels'] as Map;
+    reels['youtube'] = reels['youtube'] == true || s['youtubeStudyMode'] == true;
+    m['reelsBlock'] = reels.values.any((v) => v == true);
     if (s['internetProtection'] != true) m['websiteBlock'] = false;
   }
-  await Blocker.saveConfig(m);
+  await Blocker.saveConfig(m, blockSplit: s?['blockSplitScreen'] == true, blockFloating: s?['blockFloatingWindow'] == true);
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,94 +13,199 @@ Future<void> goAfterAuth(BuildContext c, WidgetRef ref) async {
   try {
     done = (await ref.read(repoProvider).getOnboarding())['completed'] == true;
   } catch (_) {}
-  if (c.mounted) c.go(done ? '/home' : '/radar');
+  if (c.mounted) c.go(done ? '/home' : '/coach');
 }
 
-// 01 Splash - mascot only
+// Splash: mascot only
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
   @override
   ConsumerState<SplashScreen> createState() => _Sp();
 }
 
-class _Sp extends ConsumerState<SplashScreen> {
+class _Sp extends ConsumerState<SplashScreen> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..forward();
   @override
   void initState() {
     super.initState();
+    ref.read(installedAppsProvider); // preload real app icons for the next screens
     _go();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
   }
 
   Future<void> _go() async {
     await Future.delayed(const Duration(milliseconds: 1500));
     final ok = await ref.read(authProvider.notifier).restore();
     if (!mounted) return;
-    ok ? await goAfterAuth(context, ref) : context.go('/intro');
+    ok ? await goAfterAuth(context, ref) : context.go('/radar');
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(body: AppBg(child: Center(child: Mascot(size: 300))));
+  Widget build(BuildContext context) => Scaffold(body: AppBg(strong: true, child: Center(child: FadeTransition(opacity: _c, child: ScaleTransition(scale: Tween(begin: .85, end: 1.0).animate(CurvedAnimation(parent: _c, curve: Curves.easeOutBack)), child: const Mascot(size: 260))))));
 }
 
-// 02 Focus on Your Studies
-class IntroScreen extends StatelessWidget {
-  const IntroScreen({super.key});
+// Radar intro + "Welcome" bottom sheet
+class RadarScreen extends ConsumerStatefulWidget {
+  const RadarScreen({super.key});
   @override
-  Widget build(BuildContext context) {
-    const rows = [(Icons.apps, 'Block Apps & Websites'), (Icons.schedule, 'Set Study Time'), (Icons.bar_chart, 'Track Your Progress')];
+  ConsumerState<RadarScreen> createState() => _Rd();
+}
+
+class _Rd extends ConsumerState<RadarScreen> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 6))..repeat();
+  Timer? _t;
+  int _msg = 0;
+  static const _msgs = ['Your privacy matters to us', 'We never sell your data'];
+  // package, angle (deg clockwise from top), radius fraction
+  static const _apps = [
+    ('com.instagram.android', 262.0, .8), ('com.google.android.youtube', 84.0, .8), ('com.facebook.katana', 215.0, .72),
+    ('com.reddit.frontpage', 140.0, .62), ('com.snapchat.android', 318.0, .55), ('com.twitter.android', 20.0, .78),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer.periodic(const Duration(milliseconds: 2600), (_) => setState(() => _msg = (_msg + 1) % _msgs.length));
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    _t?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _checking(Future<void> Function() job) async {
+    Navigator.of(context).pop(); // welcome sheet
+    showModalBottomSheet(
+      context: context, isDismissible: false, enableDrag: false, backgroundColor: const Color(0xFF1A1B1A),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (_) => const SizedBox(height: 300, child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: C.green, strokeWidth: 4)), SizedBox(height: 40),
+        Text('Checking for previous data...', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)), SizedBox(height: 8),
+        Text("Hang tight! This won't take long.", style: TextStyle(color: C.muted, fontSize: 16)),
+      ])),
+    );
+    try {
+      await job();
+      if (!mounted) return;
+      Navigator.of(context).pop(); // checking sheet
+      await goAfterAuth(context, ref);
+    } catch (e) {
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      toast(context, e.toString());
+    }
+  }
+
+  void _welcome() {
+    showModalBottomSheet(
+      context: context, backgroundColor: const Color(0xFF1A1B1A), isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (c) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(22, 12, 22, 16), child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 60, height: 5, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(3))),
+        const SizedBox(height: 40),
+        const FittedBox(fit: BoxFit.scaleDown, child: Text('Welcome to Study Lock!', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800))),
+        const SizedBox(height: 28),
+        SizedBox(height: 56, width: double.infinity, child: FilledButton(onPressed: () => _checking(() => ref.read(authProvider.notifier).google()), style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF6FFF0), foregroundColor: Colors.black), child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [GoogleG(size: 22), SizedBox(width: 12), Text('Continue with Google', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))]))),
+        const SizedBox(height: 12),
+        BigButton('Skip & continue', () => _checking(() => ref.read(authProvider.notifier).guest()), kind: 3),
+        TextButton(onPressed: () { Navigator.pop(c); context.push('/email'); }, child: const Text('Use email instead', style: TextStyle(color: C.muted))),
+        const SizedBox(height: 6),
+        const Text('By continuing, you have read and agree to our', style: TextStyle(color: C.muted, fontSize: 13.5)),
+        const Text('Privacy Policy', style: TextStyle(color: C.muted, fontSize: 13.5, decoration: TextDecoration.underline)),
+      ]))),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: AppBg(strong: true, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Column(children: [
+          const SizedBox(height: 36),
+          const Text.rich(TextSpan(style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, height: 1.25), children: [TextSpan(text: 'Block distractions', style: TextStyle(color: Color(0xFF7ED957))), TextSpan(text: ' and\nstudy better with Study Lock')]), textAlign: TextAlign.center),
+          Expanded(child: Center(child: AspectRatio(aspectRatio: 1, child: AnimatedBuilder(animation: _c, builder: (_, __) => LayoutBuilder(builder: (ctx, k) {
+            final s = k.maxWidth, sweep = _c.value * 360;
+            final kids = <Widget>[
+              Positioned.fill(child: CustomPaint(painter: _RadarPainter(_c.value))),
+              Center(child: Mascot(size: s * .22)),
+            ];
+            for (final a in _apps) {
+              final rad = a.$2 * pi / 180, r = s / 2 * a.$3;
+              final delta = (sweep - a.$2) % 360;
+              final live = delta > 270 || delta < 6;
+              Widget icon = BrandIcon(a.$1, size: 46, bundled: true);
+              if (!live) {
+                icon = Stack(alignment: Alignment.center, children: [
+                  Opacity(opacity: .45, child: ColorFiltered(colorFilter: const ColorFilter.matrix([.33, .33, .33, 0, 0, .33, .33, .33, 0, 0, .33, .33, .33, 0, 0, 0, 0, 0, 1, 0]), child: icon)),
+                  const Icon(Icons.block, color: Colors.white70, size: 30),
+                ]);
+              }
+              kids.add(Positioned(left: s / 2 + r * sin(rad) - 23, top: s / 2 - r * cos(rad) - 23, child: icon));
+            }
+            return Stack(children: kids);
+          }))))),
+          BigButton('Get Started', _welcome, kind: 1),
+          const SizedBox(height: 16),
+          SizedBox(height: 22, child: AnimatedSwitcher(duration: const Duration(milliseconds: 400), child: Row(key: ValueKey(_msg), mainAxisAlignment: MainAxisAlignment.center, children: [Text(_msgs[_msg], style: const TextStyle(color: C.muted, fontSize: 14)), const SizedBox(width: 6), const Icon(Icons.favorite, size: 14, color: C.ok)]))),
+          const SizedBox(height: 12),
+        ]))),
+      );
+}
+
+class _RadarPainter extends CustomPainter {
+  final double t;
+  _RadarPainter(this.t);
+  @override
+  void paint(Canvas canvas, Size s) {
+    final c = s.center(Offset.zero), r = s.width / 2;
+    final rect = Rect.fromCircle(center: c, radius: r);
+    canvas.drawCircle(c, r, Paint()..shader = const RadialGradient(colors: [Color(0xFF161B17), Color(0xFF060806)]).createShader(rect));
+    final ring = Paint()..style = PaintingStyle.stroke..color = Colors.white.withOpacity(.07);
+    for (var i = 1; i <= 3; i++) {
+      canvas.drawCircle(c, r * i / 4 + r / 4, ring);
+    }
+    canvas.drawLine(Offset(c.dx - r, c.dy), Offset(c.dx + r, c.dy), ring);
+    canvas.drawLine(Offset(c.dx, c.dy - r), Offset(c.dx, c.dy + r), ring);
+    final th = t * 2 * pi - pi / 2;
+    canvas.drawCircle(c, r, Paint()..shader = SweepGradient(colors: [Colors.transparent, Colors.transparent, const Color(0xFF7ED957).withOpacity(.45), Colors.transparent], stops: const [0, .78, .995, 1], transform: GradientRotation(th)).createShader(rect));
+    canvas.drawLine(c, Offset(c.dx + r * cos(th), c.dy + r * sin(th)), Paint()..color = const Color(0xFFBDF5A0)..strokeWidth = 2);
+    canvas.drawCircle(c, r, Paint()..style = PaintingStyle.stroke..color = Colors.white.withOpacity(.1));
+  }
+
+  @override
+  bool shouldRepaint(_RadarPainter o) => o.t != t;
+}
+
+// Coach: "Hi, <name>!"
+class CoachScreen extends ConsumerWidget {
+  const CoachScreen({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final name = ('${ref.watch(authProvider)?['name'] ?? 'Hero'}').split(' ').first;
     return Scaffold(
-      body: AppBg(glow: true, child: Padding(padding: const EdgeInsets.fromLTRB(30, 24, 30, 16), child: Column(children: [
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [const MascotAvatar(size: 46), const SizedBox(width: 10), RichText(text: const TextSpan(style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800), children: [TextSpan(text: 'Study '), TextSpan(text: 'Lock', style: TextStyle(color: C.green))]))]),
-        const Expanded(child: Center(child: Mascot(size: 230))),
-        const Text('Focus on Your Studies\nBlock Distractions', textAlign: TextAlign.center, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700, height: 1.3)),
-        const SizedBox(height: 14),
-        Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), decoration: BoxDecoration(color: const Color(0xCC141C16), borderRadius: BorderRadius.circular(18), border: Border.all(color: C.green.withOpacity(.25))), child: Column(children: [
-          for (final r in rows) Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Row(children: [CircleAvatar(radius: 17, backgroundColor: C.ok, child: Icon(r.$1, size: 18, color: C.ink)), const SizedBox(width: 12), const Text('›  ', style: TextStyle(color: C.muted)), Text(r.$2, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))])),
-        ])),
-        const SizedBox(height: 14),
-        BigButton('Get Started  →', () => context.go('/login')),
-        const SizedBox(height: 10),
-        const DpiitFooter(),
+      body: AppBg(plain: true, child: Padding(padding: const EdgeInsets.fromLTRB(22, 0, 22, 28), child: Column(children: [
+        const Spacer(),
+        Bubble([["Hi, $name! I'm your Study Lock focus coach!", false]], fs: 21, center: true),
+        CustomPaint(size: const Size(24, 14), painter: _Tail()),
+        const SizedBox(height: 4),
+        const MascotAvatar(size: 112),
+        const Spacer(),
+        BigButton('Continue', () => context.go('/quiz/0'), kind: 1),
       ]))),
     );
   }
 }
 
-// 03 Login (Continue with Google / Email)
-class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+class _Tail extends CustomPainter {
   @override
-  ConsumerState<LoginScreen> createState() => _Lg();
-}
-
-class _Lg extends ConsumerState<LoginScreen> {
-  bool _busy = false;
-  Future<void> _google() async {
-    setState(() => _busy = true);
-    try {
-      await ref.read(authProvider.notifier).google();
-      if (mounted) await goAfterAuth(context, ref);
-    } catch (e) {
-      if (mounted) toast(context, e.toString());
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
+  void paint(Canvas c, Size s) => c.drawPath((Path()..moveTo(0, 0)..lineTo(s.width, 0)..lineTo(s.width / 2, s.height)..close()), Paint()..color = const Color(0xFF262826));
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: AppBg(glow: true, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 30), child: Column(children: [
-          const SizedBox(height: 40),
-          RichText(text: const TextSpan(style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800), children: [TextSpan(text: 'Welcome '), TextSpan(text: 'Back!', style: TextStyle(color: C.green))])),
-          const Text('Sign in to continue', style: TextStyle(fontSize: 16)),
-          const Expanded(child: Center(child: Mascot(size: 230))),
-          SizedBox(height: 58, width: double.infinity, child: FilledButton(onPressed: _busy ? null : _google, style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black87, disabledBackgroundColor: Colors.white70), child: _busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)) : const Row(mainAxisAlignment: MainAxisAlignment.center, children: [Text('G ', style: TextStyle(color: Color(0xFF4285F4), fontSize: 22, fontWeight: FontWeight.w800)), Text('Continue with Google', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))]))),
-          const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Text('or')),
-          SizedBox(height: 58, width: double.infinity, child: FilledButton.icon(onPressed: _busy ? null : () => context.push('/email'), style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1C1D1E), foregroundColor: Colors.white), icon: const Icon(Icons.mail_outline), label: const Text('Continue with Email', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)))),
-          const SizedBox(height: 26),
-          const Text.rich(TextSpan(style: TextStyle(fontSize: 13.5, height: 1.5), children: [TextSpan(text: 'By continuing, you agree to our\n'), TextSpan(text: 'Privacy Policy', style: TextStyle(color: C.green, fontWeight: FontWeight.w700)), TextSpan(text: ' & '), TextSpan(text: 'Terms', style: TextStyle(color: C.green, fontWeight: FontWeight.w700))]), textAlign: TextAlign.center),
-          const SizedBox(height: 26),
-        ]))),
-      );
+  bool shouldRepaint(_) => false;
 }
 
 // Email login / signup (signup name is used on the milestone card)
@@ -130,7 +236,7 @@ class _Em extends ConsumerState<EmailAuthScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(leading: BackButton(onPressed: () => context.pop())),
-        body: AppBg(child: ListView(padding: const EdgeInsets.all(26), children: [
+        body: AppBg(plain: true, child: ListView(padding: const EdgeInsets.all(26), children: [
           const Center(child: Mascot(size: 110)),
           const SizedBox(height: 10),
           Center(child: Text(_signup ? 'Create account' : 'Welcome Back!', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800))),
@@ -144,63 +250,4 @@ class _Em extends ConsumerState<EmailAuthScreen> {
           TextButton(onPressed: () => setState(() => _signup = !_signup), child: Text(_signup ? 'Already have an account? Login' : 'New here? Create account')),
         ])),
       );
-}
-
-// 04 Radar
-class RadarScreen extends StatefulWidget {
-  const RadarScreen({super.key});
-  @override
-  State<RadarScreen> createState() => _Rd();
-}
-
-class _Rd extends State<RadarScreen> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 4))..repeat();
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  Widget _dot(Color bg, String t, {Color fg = Colors.white}) => Container(width: 44, height: 44, decoration: BoxDecoration(color: bg, shape: BoxShape.circle, boxShadow: [BoxShadow(color: bg.withOpacity(.5), blurRadius: 10)]), alignment: Alignment.center, child: Text(t, style: TextStyle(color: fg, fontWeight: FontWeight.w800, fontSize: 18)));
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        body: AppBg(glow: true, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 30), child: Column(children: [
-          const SizedBox(height: 40),
-          const Text.rich(TextSpan(style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, height: 1.25), children: [TextSpan(text: 'Block distractions', style: TextStyle(color: C.green)), TextSpan(text: ' and\nstudy better with Study Lock')]), textAlign: TextAlign.center),
-          Expanded(child: Center(child: AspectRatio(aspectRatio: 1, child: LayoutBuilder(builder: (c, k) {
-            final s = k.maxWidth;
-            Widget at(double x, double y, Widget w) => Positioned(left: s * x - 22, top: s * y - 22, child: w);
-            return Stack(children: [
-              Positioned.fill(child: AnimatedBuilder(animation: _c, builder: (_, __) => CustomPaint(painter: _RadarPainter(_c.value)))),
-              Center(child: Mascot(size: s * .26)),
-              at(.14, .32, _dot(const Color(0xFFE1306C), 'o')), at(.38, .14, _dot(Colors.grey, 'S')), at(.58, .06, _dot(Colors.black, 'X')),
-              at(.9, .36, _dot(Colors.red, '▶')), at(.76, .78, _dot(const Color(0xFFFF4500), 'r')), at(.22, .8, _dot(const Color(0xFF1877F2), 'f')),
-            ]);
-          })))),
-          BigButton('Get Started  →', () => context.go('/quiz/0')),
-          const SizedBox(height: 14),
-          const DpiitFooter(),
-          const SizedBox(height: 20),
-        ]))),
-      );
-}
-
-class _RadarPainter extends CustomPainter {
-  final double t;
-  _RadarPainter(this.t);
-  @override
-  void paint(Canvas canvas, Size s) {
-    final c = s.center(Offset.zero), r = s.width / 2;
-    canvas.drawCircle(c, r, Paint()..color = const Color(0xFF06150A));
-    for (var i = 1; i <= 3; i++) {
-      canvas.drawCircle(c, r * i / 3, Paint()..style = PaintingStyle.stroke..color = C.green.withOpacity(.15));
-    }
-    final rect = Rect.fromCircle(center: c, radius: r);
-    canvas.drawCircle(c, r, Paint()..shader = SweepGradient(colors: [Colors.transparent, Colors.transparent, C.green.withOpacity(.5), Colors.transparent], stops: const [0, .72, .97, 1], transform: GradientRotation(t * 2 * pi)).createShader(rect));
-    canvas.drawCircle(c, r, Paint()..style = PaintingStyle.stroke..strokeWidth = 1.5..color = C.green.withOpacity(.45));
-  }
-
-  @override
-  bool shouldRepaint(_RadarPainter o) => o.t != t;
 }

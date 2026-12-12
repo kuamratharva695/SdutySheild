@@ -40,6 +40,17 @@ class Repository {
   Future<Map<String, dynamic>> register(String name, String email, String password) async => _auth(await api.post(Endpoints.register, {'name': name, 'email': email, 'password': password}));
   Future<Map<String, dynamic>> google(String idToken) async => _auth(await api.post(Endpoints.google, {'idToken': idToken}));
 
+  /// "Skip & continue": anonymous account tied to this phone (name "Hero").
+  Future<Map<String, dynamic>> guest() async {
+    var id = prefs.getString('device_id');
+    if (id == null) {
+      final r = DateTime.now().microsecondsSinceEpoch.toRadixString(36) + (DateTime.now().hashCode ^ identityHashCode(this)).toRadixString(36);
+      id = 'd${r}x${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
+      await prefs.setString('device_id', id);
+    }
+    return _auth(await api.post(Endpoints.guest, {'deviceId': id}));
+  }
+
   Future<Map<String, dynamic>> me() async {
     try {
       final u = _m(_m(await api.get(Endpoints.me))['user']);

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/providers.dart';
@@ -6,6 +8,158 @@ import '../core/theme/app_theme.dart';
 import '../core/ui.dart';
 import '../core/widgets.dart';
 import '../services/blocker_service.dart';
+import '../services/voice_service.dart';
+
+class PermissionWizardScreen extends StatefulWidget {
+  const PermissionWizardScreen({super.key});
+  @override
+  State<PermissionWizardScreen> createState() => _PermissionWizardScreenState();
+}
+
+class _PermissionWizardScreenState extends State<PermissionWizardScreen>
+    with WidgetsBindingObserver {
+  static const _mandatory = <String>['notifications', 'overlay', 'usage', 'accessibility', 'battery', 'oemAutostart'];
+  static const _names = <String, String>{
+    'notifications': 'Notifications',
+    'overlay': 'Display over other apps',
+    'usage': 'Usage access',
+    'accessibility': 'Accessibility',
+    'battery': 'Unrestricted battery',
+    'oemAutostart': 'Auto-start and background protection',
+  };
+  final Set<String> _completed = {};
+  Timer? _poll;
+  int _active = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
+    _poll = Timer.periodic(const Duration(milliseconds: 800), (_) => _refresh());
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
+  Future<void> _refresh() async {
+    for (var i = 0; i < _mandatory.length; i++) {
+      final type = _mandatory[i];
+      final granted = await Blocker.checkPermission(type);
+      if (!mounted) return;
+      if (granted && !_completed.contains(type)) {
+        setState(() => _completed.add(type));
+        HapticFeedback.mediumImpact();
+      }
+      if (granted) continue;
+      if (_active != i) setState(() => _active = i);
+      return;
+    }
+    if (_active != _mandatory.length) setState(() => _active = _mandatory.length);
+  }
+
+  Future<void> _allow(String type) async {
+    await Blocker.openPermission(type);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Permission setup'), backgroundColor: Colors.transparent),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('Step ${(_active + 1).clamp(1, _mandatory.length)} of ${_mandatory.length}',
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          for (var i = 0; i < _mandatory.length; i++)
+            Card(
+              color: i == _active ? const Color(0xFF1E2A20) : const Color(0xFF171717),
+              child: ExpansionTile(
+                initiallyExpanded: i == _active,
+                key: PageStorageKey(_mandatory[i]),
+                leading: Icon(_completed.contains(_mandatory[i])
+                    ? Icons.check_circle
+                    : (i == _active ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+                    color: _completed.contains(_mandatory[i]) ? C.ok : C.muted),
+                title: Text(_names[_mandatory[i]]!),
+                subtitle: i == _active ? const Text('Great! Complete this step next') : null,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(_why(_mandatory[i]), style: const TextStyle(height: 1.35)),
+                      const SizedBox(height: 12),
+                      if (_mandatory[i] == 'accessibility')
+                        Card(
+                          child: ExpansionTile(
+                            title: const Text('Installed from APK / Restricted Settings?'),
+                            children: [
+                              const ListTile(title: Text('App Info -> ⋮ -> Allow restricted settings')),
+                              TextButton(
+                                onPressed: () => Blocker.openPermission('appInfo'),
+                                child: const Text('Open App Info'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (_mandatory[i] == 'oemAutostart')
+                        TextButton(
+                          onPressed: () async {
+                            await Blocker.setOemAutostartEnabled(true);
+                            await _refresh();
+                          },
+                          child: const Text('I\'ve Enabled It'),
+                        ),
+                      ElevatedButton(
+                        onPressed: _completed.contains(_mandatory[i])
+                            ? null
+                            : () => _allow(_mandatory[i]),
+                        child: Text(_completed.contains(_mandatory[i])
+                            ? 'Completed'
+                            : 'Allow Permission'),
+                      ),
+                    ]),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 12),
+          const Text('Recommended', style: TextStyle(fontWeight: FontWeight.w700)),
+          ListTile(
+            title: const Text('Notification Access'),
+            trailing: const Text('Optional'),
+            onTap: () => Blocker.openPermission('notificationListener'),
+          ),
+          ListTile(
+            title: const Text('Device Admin'),
+            trailing: const Text('Strict Lock'),
+            onTap: () => Blocker.openPermission('deviceAdmin'),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  static String _why(String type) => switch (type) {
+        'notifications' => 'Distracting apps aur focus alerts ke liye.',
+        'overlay' => 'Blocked app ke upar turant warning screen dikhane ke liye.',
+        'usage' => 'Distracting apps ko foreground mein detect karne ke liye.',
+        'accessibility' => 'App, website, Shorts/Reels aur Strict Lock ko reliably protect karne ke liye.',
+        'battery' => 'Focus timer aur blocking service ko Android/OEM se band hone se bachane ke liye.',
+        'oemAutostart' => 'Xiaomi, Samsung, Vivo, Oppo aur dusre phones par background protection ke liye.',
+        _ => 'Study Shield protection ke liye.',
+      };
+}
 
 class _Step {
   final List<List<Object>> bubble;
@@ -29,16 +183,232 @@ class PermStepScreen extends StatefulWidget {
 
 class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
   _Step get s => _steps[widget.step]!;
-  bool _ok = false;
+  bool _ok = false, _sideload = false, _opened = false, _guided = false, _went = false;
+  Timer? _poll;
+  static const _titles = {
+    'usage': 'Allow usage permission to find your phone usage',
+    'accessibility': 'Allow accessibility to block distracting apps',
+    'overlay': 'Allow display over other apps to show the Blocked screen',
+    'background': 'Allow background access to keep your timer running',
+  };
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _check();
+    Blocker.isSideloaded().then((v) {
+      if (mounted) setState(() => _sideload = v);
+    });
+    // Auto-detect: keep checking; the next step opens by itself as soon as this one is granted.
+    _poll = Timer.periodic(const Duration(milliseconds: 700), (_) => _check());
   }
 
   @override
   void dispose() {
+    _poll?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState st) {
+    if (st == AppLifecycleState.resumed) _onResume();
+  }
+
+  /// Back from Android settings: re-check right away. If still not allowed on Accessibility, open the guided fix once.
+  Future<void> _onResume() async {
+    await _check();
+    if (!mounted || _ok || !_opened || _guided || widget.step != 'accessibility') return;
+    _guided = true;
+    _fix();
+  }
+
+  Future<void> _check() async {
+    if (!mounted || _went) return;
+    final ok = await Blocker.checkPermission(s.perm);
+    if (!mounted || _went) return;
+    if (ok != _ok) setState(() => _ok = ok);
+    if (ok) _advance();
+  }
+
+  /// Moves on only while the app is on screen (Android freezes timers/navigation while Settings is in front).
+  /// If that is not possible, the "Continue" button and the resume handler still move on.
+  void _advance() {
+    if (_went) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    _went = true;
+    _poll?.cancel();
+    Future.delayed(const Duration(milliseconds: 450), () {
+      if (mounted) context.go(s.next);
+    });
+  }
+
+  void _continue() {
+    _went = true;
+    _poll?.cancel();
+    context.go(s.next);
+  }
+
+  void _safe() => showDialog(context: context, builder: (d) => AlertDialog(backgroundColor: const Color(0xFF1A1B1A), title: const Text('Is it safe?'), content: Text('${s.why}\n\nStudy Lock only uses this to block the apps YOU choose while you study. You can turn it off any time in Android Settings.'), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))]));
+
+  void _sheet() {
+    final bullets = ['We never sell data we get from permissions.', s.why, 'We use it only to block distracting apps while you study.'];
+    showModalBottomSheet(
+      context: context, backgroundColor: const Color(0xFF1A1B1A), isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (c) => _TypedSheet(
+        title: _titles[widget.step]!, bullets: bullets, onSafe: _safe,
+        onAllow: () {
+          Navigator.pop(c);
+          _allow();
+        },
+      ),
+    );
+  }
+
+  Future<void> _allow() async {
+    _opened = true;
+    // Opens this app's own permission page directly (works on every phone brand).
+    await Blocker.openPermission(s.perm);
+  }
+
+  void _fix() => context.push('/perm/fix');
+
+  @override
+  Widget build(BuildContext context) {
+    final idx = _steps.keys.toList().indexOf(widget.step);
+    final restricted = widget.step == 'accessibility';
+    return Scaffold(
+      body: AppBg(plain: true, child: Padding(padding: const EdgeInsets.fromLTRB(22, 16, 22, 28), child: Column(children: [
+        Row(children: [
+          Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: (idx + 1) / _steps.length * .9, minHeight: 8, backgroundColor: const Color(0xFF2A2B2C), color: const Color(0xFF7ED957)))),
+          const VoiceToggle(),
+          TextButton(onPressed: _continue, child: const Text('Skip', style: TextStyle(color: C.muted))),
+        ]),
+        const Spacer(flex: 3),
+        Row(children: [const MascotAvatar(size: 64), const SizedBox(width: 10), Expanded(child: Bubble(s.bubble, fs: 17))]),
+        const SizedBox(height: 26),
+        Container(padding: const EdgeInsets.fromLTRB(20, 10, 12, 10), decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(20)), child: Row(children: [
+          Expanded(child: Text(s.row, style: const TextStyle(fontSize: 16))),
+          FilledButton(onPressed: _ok ? null : _sheet, style: FilledButton.styleFrom(minimumSize: const Size(96, 44), backgroundColor: const Color(0xFFF6FFF0), foregroundColor: C.ink, disabledBackgroundColor: C.ok, disabledForegroundColor: C.ink), child: Text(_ok ? 'Allowed ✓' : 'Allow', style: const TextStyle(fontWeight: FontWeight.w700))),
+        ])),
+        if (_ok) Padding(padding: const EdgeInsets.only(top: 14), child: BigButton('Continue →', _continue, kind: 1)),
+        if (restricted && _sideload && !_ok) Container(
+          margin: const EdgeInsets.only(top: 12), padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: const Color(0xFF2A2412), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFFFB020).withOpacity(.6))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Heads up: this app was installed from a file', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFFFC857))),
+            const SizedBox(height: 6),
+            const Text('Android may block Accessibility with "App was denied access". Use the guided fix, it takes one minute.', style: TextStyle(fontSize: 13.5, color: Color(0xFFE8DDB5), height: 1.35)),
+            const SizedBox(height: 8),
+            Align(alignment: Alignment.centerRight, child: TextButton(onPressed: _fix, child: const Text('Show me the fix', style: TextStyle(color: Color(0xFFFFC857), fontWeight: FontWeight.w700)))),
+          ]),
+        ),
+        if (restricted && !_ok) TextButton(onPressed: _fix, child: const Text('Setting greyed out?', style: TextStyle(color: Color(0xFF7ED957)))),
+        const SizedBox(height: 20),
+        if (s.foot == 'privacy' || s.foot == 'dpiit') const Text('Your privacy matters to us 💚', style: TextStyle(color: C.muted)),
+        if (s.foot == 'google') const Text('Your data stays on your phone and our secure server.', style: TextStyle(color: C.muted), textAlign: TextAlign.center),
+        const Spacer(flex: 4),
+        InkWell(borderRadius: BorderRadius.circular(27), onTap: _safe, child: Container(height: 54, padding: const EdgeInsets.symmetric(horizontal: 18), decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(27)), child: const Row(children: [CircleAvatar(radius: 13, backgroundColor: Color(0xFF3A3A3C), child: Text('?', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w800))), SizedBox(width: 12), Expanded(child: Text('Why these permissions?', style: TextStyle(color: C.muted, fontSize: 16))), Icon(Icons.chevron_right, color: C.muted)]))),
+      ]))),
+    );
+  }
+}
+
+/// Bottom sheet: title and points are typed word by word and read aloud.
+class _TypedSheet extends StatefulWidget {
+  final String title;
+  final List<String> bullets;
+  final VoidCallback onSafe, onAllow;
+  const _TypedSheet({required this.title, required this.bullets, required this.onSafe, required this.onAllow});
+  @override
+  State<_TypedSheet> createState() => _TsState();
+}
+
+class _TsState extends State<_TypedSheet> {
+  Timer? _t;
+  int _n = 0;
+  late final List<List<String>> _w = [for (final x in [widget.title, ...widget.bullets]) x.split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList()];
+
+  @override
+  void initState() {
+    super.initState();
+    Voice.speak([widget.title, ...widget.bullets].join('. '), this);
+    final total = _w.fold<int>(0, (a, b) => a + b.length);
+    _t = Timer.periodic(const Duration(milliseconds: 150), (t) {
+      if (_n >= total) return t.cancel();
+      setState(() => _n++);
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    Voice.stopFor(this);
+    super.dispose();
+  }
+
+  String _shown(int line) {
+    var left = _n;
+    for (var i = 0; i < line; i++) {
+      left -= _w[i].length;
+    }
+    if (left <= 0) return '';
+    return _w[line].take(left).join(' ');
+  }
+
+  Widget _typed(int line, TextStyle st) => Stack(children: [Opacity(opacity: 0, child: Text(_w[line].join(' '), style: st)), Text(_shown(line), style: st)]);
+
+  @override
+  Widget build(BuildContext context) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(22, 12, 22, 16), child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Center(child: Container(width: 60, height: 5, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(3)))),
+        const SizedBox(height: 26),
+        _typed(0, const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, height: 1.25)),
+        const SizedBox(height: 18),
+        InkWell(borderRadius: BorderRadius.circular(22), onTap: widget.onSafe, child: Container(height: 54, padding: const EdgeInsets.symmetric(horizontal: 14), decoration: BoxDecoration(color: const Color(0xFF1F2A1F), borderRadius: BorderRadius.circular(22)), child: const Row(children: [CircleAvatar(radius: 13, backgroundColor: C.ok, child: Text('?', style: TextStyle(color: C.ink, fontWeight: FontWeight.w800))), SizedBox(width: 12), Expanded(child: Text('Is it safe to give this permission?', style: TextStyle(color: Color(0xFF7ED957), fontSize: 16))), Icon(Icons.chevron_right, color: Color(0xFF7ED957))]))),
+        const SizedBox(height: 14),
+        for (var i = 0; i < widget.bullets.length; i++)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.auto_awesome, size: 18, color: Colors.white38), const SizedBox(width: 14),
+            Expanded(child: _typed(i + 1, const TextStyle(fontSize: 16, color: Color(0xFFD0D0D3), height: 1.3))),
+          ])),
+        const SizedBox(height: 10),
+        BigButton('Allow', widget.onAllow, kind: 1),
+        const SizedBox(height: 12),
+        const Center(child: Text('Your privacy matters to us 💚', style: TextStyle(color: C.muted))),
+      ]))));
+}
+
+/// Guided fix for Android's "App was denied access / Restricted setting". Every step is typed and spoken.
+class RestrictedGuideScreen extends StatefulWidget {
+  const RestrictedGuideScreen({super.key});
+  @override
+  State<RestrictedGuideScreen> createState() => _Rg();
+}
+
+class _Rg extends State<RestrictedGuideScreen> with WidgetsBindingObserver {
+  int _i = 0;
+  bool _went = false;
+  Timer? _poll;
+  // text, button label, action ('' = just next)
+  static const _steps = [
+    ('Step one. Tap Open Accessibility. Choose Downloaded apps, then tap Study Lock Blocker.', 'Open Accessibility', 'accessibility'),
+    ('You will see App was denied access. That is normal. Tap Close, and come back to this screen.', 'I saw the message', ''),
+    ('Step two. Tap Open App info. Tap the three dots at the top right, then choose Allow restricted settings.', 'Open App info', 'appInfo'),
+    ('Last step. Open Accessibility again, tap Study Lock Blocker, and turn it on. I will move ahead by myself.', 'Open Accessibility', 'accessibility'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _poll = Timer.periodic(const Duration(milliseconds: 700), (_) => _check());
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -49,42 +419,40 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _check() async {
-    final ok = await Blocker.checkPermission(s.perm);
-    if (!mounted) return;
-    setState(() => _ok = ok);
-    if (ok) context.go(s.next);
+    if (!mounted || _went) return;
+    if (!await Blocker.checkPermission('accessibility')) return;
+    if (!mounted || _went) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    _went = true;
+    _poll?.cancel();
+    context.go('/perm/overlay');
   }
 
-  Future<void> _allow() async {
-    if (widget.step == 'overlay') {
-      await context.push('/perm/guide');
-    } else {
-      await Blocker.openPermission(s.perm);
-    }
+  Future<void> _act() async {
+    final st = _steps[_i];
+    if (st.$3.isNotEmpty) await Blocker.openPermission(st.$3);
+    if (mounted && _i < _steps.length - 1) setState(() => _i++);
   }
 
   @override
   Widget build(BuildContext context) {
-    final idx = _steps.keys.toList().indexOf(widget.step);
+    final st = _steps[_i];
     return Scaffold(
-      body: AppBg(plain: true, child: Padding(padding: const EdgeInsets.fromLTRB(22, 16, 22, 28), child: Column(children: [
+      body: AppBg(plain: true, child: Padding(padding: const EdgeInsets.fromLTRB(22, 8, 22, 24), child: Column(children: [
         Row(children: [
-          Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: (idx + 1) / _steps.length * .9, minHeight: 8, backgroundColor: const Color(0xFF2A2B2C), color: const Color(0xFF5BD65A)))),
-          TextButton(onPressed: () => context.go(s.next), child: const Text('Skip', style: TextStyle(color: C.muted))),
+          IconButton(onPressed: () => context.pop(), icon: const Icon(Icons.arrow_back)),
+          Expanded(child: Text('Step ${_i + 1} of ${_steps.length}', style: const TextStyle(color: C.muted))),
+          const VoiceToggle(),
         ]),
+        const SizedBox(height: 8),
+        ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: (_i + 1) / _steps.length, minHeight: 8, backgroundColor: const Color(0xFF2A2B2C), color: const Color(0xFF7ED957))),
+        const Spacer(flex: 2),
+        Row(children: [const MascotAvatar(size: 64), const SizedBox(width: 10), Expanded(child: Bubble([[st.$1, false]], key: ValueKey('rg$_i'), fs: 17))]),
         const Spacer(flex: 3),
-        Row(children: [const MascotAvatar(size: 76), const SizedBox(width: 10), Expanded(child: Bubble(s.bubble, fs: 17))]),
-        const SizedBox(height: 28),
-        Container(padding: const EdgeInsets.fromLTRB(20, 10, 12, 10), decoration: BoxDecoration(color: const Color(0xFF141516), borderRadius: BorderRadius.circular(20)), child: Row(children: [
-          Expanded(child: Text(s.row, style: const TextStyle(fontSize: 16))),
-          FilledButton(onPressed: _ok ? null : _allow, style: FilledButton.styleFrom(minimumSize: const Size(84, 44), backgroundColor: const Color(0xFFF6FFF0), foregroundColor: C.ink), child: Text(_ok ? 'Allowed' : 'Allow', style: const TextStyle(fontWeight: FontWeight.w700))),
-        ])),
-        const SizedBox(height: 40),
-        if (s.foot == 'dpiit') const DpiitFooter(),
-        if (s.foot == 'privacy') const Row(mainAxisAlignment: MainAxisAlignment.center, children: [Text('Your privacy matters to us ', style: TextStyle(color: C.muted)), Icon(Icons.favorite, size: 16, color: C.ok)]),
-        if (s.foot == 'google') const Text('Accelerated by Google', style: TextStyle(color: C.muted)),
-        const Spacer(flex: 4),
-        InkWell(borderRadius: BorderRadius.circular(27), onTap: () => showDialog(context: context, builder: (d) => AlertDialog(title: const Text('Why this permission?'), content: Text(s.why), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))])), child: Container(height: 54, padding: const EdgeInsets.symmetric(horizontal: 18), decoration: BoxDecoration(color: const Color(0xFF18191A), borderRadius: BorderRadius.circular(27)), child: const Row(children: [CircleAvatar(radius: 13, backgroundColor: Color(0xFF333333), child: Text('?', style: TextStyle(color: Colors.grey))), SizedBox(width: 12), Expanded(child: Text('Why these permissions?', style: TextStyle(color: Color(0xFF8A8D8A), fontSize: 16))), Icon(Icons.chevron_right, color: Colors.grey)]))),
+        BigButton(st.$2, _act, kind: 1),
+        const SizedBox(height: 8),
+        if (_i < 2) TextButton(onPressed: () => setState(() => _i = 2), child: const Text('I already saw the message', style: TextStyle(color: C.muted))),
+        if (_i > 0) TextButton(onPressed: () => setState(() => _i--), child: const Text('Back', style: TextStyle(color: C.muted))),
       ]))),
     );
   }

@@ -53,7 +53,7 @@ class _Qz extends ConsumerState<QuizScreen> {
       if (!mounted) return;
       if (last) {
         ref.invalidate(onboardingProvider);
-        context.go('/perm/usage');
+        context.go('/slides/0');
       } else {
         context.go('/quiz/${widget.index + 1}');
       }
@@ -66,9 +66,8 @@ class _Qz extends ConsumerState<QuizScreen> {
 
   Widget _icon(int i) {
     if (widget.index != 0) return const SizedBox.shrink();
-    const bg = [Colors.white, Colors.red, Color(0xFF1D3A28), Color(0xFF0E2A1A), Color(0xFF10A37F), Color(0xFF25D366), Color(0xFFE1306C), Color(0xFFFF4500)];
-    const t = ['G', '▶', 'F', '▶', 'o', 'W', 'o', 'r'];
-    return Padding(padding: const EdgeInsets.only(right: 14), child: CircleAvatar(radius: 17, backgroundColor: bg[i], child: Text(t[i], style: TextStyle(color: i == 0 ? const Color(0xFF4285F4) : Colors.white, fontWeight: FontWeight.w800, fontSize: 14))));
+    const pk = ['google', 'com.google.android.youtube', '', 'com.android.vending', 'com.openai.chatgpt', 'com.whatsapp', 'com.instagram.android', 'com.reddit.frontpage'];
+    return Padding(padding: const EdgeInsets.only(right: 14), child: i == 2 ? const CircleAvatar(radius: 19, backgroundColor: Color(0xFF1D3A28), child: Icon(Icons.groups, color: C.green, size: 22)) : (i == 4 ? const _ChatGpt() : BrandIcon(pk[i], size: 38, bundled: true)));
   }
 
   @override
@@ -77,10 +76,11 @@ class _Qz extends ConsumerState<QuizScreen> {
     final plain = !(i == 0 || i == 7 || i == 8);
     final sub = q['sub'] == null ? null : List<String>.from(q['sub'] as List);
     final remember = i == 5;
+    final compact = opts.length > 6;
     return Scaffold(
       body: AppBg(plain: plain, child: Padding(padding: const EdgeInsets.fromLTRB(22, 16, 22, 28), child: Column(children: [
-        ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: (i + 1) / _quiz.length, minHeight: 8, backgroundColor: const Color(0xFF2A2B2C), color: const Color(0xFF5BD65A))),
-        const SizedBox(height: 26),
+        Row(children: [Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: (i + 1) / _quiz.length, minHeight: 8, backgroundColor: const Color(0xFF2A2B2C), color: const Color(0xFF5BD65A)))), const VoiceToggle()]),
+        const SizedBox(height: 18),
         Row(children: [
           const MascotAvatar(size: 72), const SizedBox(width: 10),
           Expanded(child: remember ? const Bubble([['Do you even remember what you watch on your phone ', false], ['6 hours', 'red'], [' ago?', false]], fs: 16) : Bubble([[q['q'] as String, false]], fs: plain ? 16 : 18)),
@@ -88,11 +88,11 @@ class _Qz extends ConsumerState<QuizScreen> {
         const SizedBox(height: 26),
         Expanded(child: ListView(children: [
           for (var k = 0; k < opts.length; k++)
-            Padding(padding: const EdgeInsets.only(bottom: 10), child: InkWell(
+            Padding(padding: EdgeInsets.only(bottom: compact ? 7 : 10), child: InkWell(
               borderRadius: BorderRadius.circular(20),
               onTap: () => setState(() => _sel = k),
               child: Container(
-                constraints: const BoxConstraints(minHeight: 58), padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                constraints: BoxConstraints(minHeight: compact ? 50 : 58), padding: EdgeInsets.symmetric(horizontal: 20, vertical: compact ? 5 : 8),
                 decoration: BoxDecoration(color: _sel == k ? null : C.card, gradient: _sel == k ? const LinearGradient(colors: [Color(0xFF1F3D17), Color(0xFF16260F)]) : null, borderRadius: BorderRadius.circular(20), border: Border.all(color: _sel == k ? const Color(0xFF6BCB4B) : Colors.transparent, width: 2)),
                 child: Row(children: [
                   _icon(k),
@@ -106,4 +106,16 @@ class _Qz extends ConsumerState<QuizScreen> {
       ]))),
     );
   }
+}
+
+class _ChatGpt extends StatelessWidget {
+  const _ChatGpt();
+  @override
+  Widget build(BuildContext context) => Image.asset('assets/images/brand_chatgpt.png', width: 38, height: 38, errorBuilder: (_, __, ___) => _old());
+
+  Widget _old() => Consumer(builder: (c, ref, _) {
+        final m = (ref.watch(installedAppsProvider).valueOrNull ?? []).where((a) => a.pkg == 'com.openai.chatgpt');
+        if (m.isNotEmpty && m.first.icon != null) return ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.memory(m.first.icon!, width: 38, height: 38));
+        return Container(width: 38, height: 38, decoration: BoxDecoration(color: const Color(0xFF10A37F), borderRadius: BorderRadius.circular(9)), child: const Icon(Icons.bubble_chart, color: Colors.white, size: 24));
+      });
 }

@@ -93,7 +93,7 @@ class MockApiService implements ApiService {
   Map<String, dynamic> _onb(Map<String, dynamic> o) => {for (final k in ['hear', 'exam', 'distraction', 'screenTime', 'phoneProblems', 'remember', 'studyGoal', 'schedule', 'studyTime']) k: o[k], 'completed': o['completed'] == true};
 
   Map<String, dynamic> _settings(String id) {
-    const d = {'strictLock': false, 'blockApps': true, 'blockNotifications': false, 'studySchedule': false, 'youtubeStudyMode': false, 'internetProtection': false, 'uninstallProtection': false, 'sound': true};
+    const d = {'strictLock': false, 'blockApps': true, 'blockNotifications': false, 'studySchedule': false, 'youtubeStudyMode': false, 'internetProtection': false, 'uninstallProtection': false, 'sound': true, 'blockSplitScreen': false, 'blockFloatingWindow': false};
     return {...d, ...Map<String, dynamic>.from(((_db['settings'] ??= <String, dynamic>{}) as Map)[id] ?? {})};
   }
 
@@ -207,6 +207,15 @@ class MockApiService implements ApiService {
         const email = 'google.user@studyshield.app';
         final ex = (_db['users'] as Map).values.cast<Map<String, dynamic>>().where((u) => u['email'] == email);
         final u = ex.isNotEmpty ? ex.first : _createUser('Google User', email);
+        _save();
+        return _authResp(u);
+      }
+      case 'POST /auth/guest': {
+        final did = '${b['deviceId'] ?? ''}';
+        if (did.length < 10) throw ApiException('deviceId required', 400);
+        final email = 'guest_$did@guest.studylock.app';
+        final ex = (_db['users'] as Map).values.cast<Map<String, dynamic>>().where((u) => u['email'] == email);
+        final u = ex.isNotEmpty ? ex.first : _createUser('Hero', email);
         _save();
         return _authResp(u);
       }

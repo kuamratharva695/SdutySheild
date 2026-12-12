@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/config/env.dart';
@@ -8,13 +10,17 @@ import 'core/theme/app_theme.dart';
 import 'services/blocker_service.dart';
 import 'services/notification_service.dart';
 import 'services/push_service.dart';
+import 'services/voice_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent, systemNavigationBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, systemNavigationBarIconBrightness: Brightness.light));
   await Env.load();
   final prefs = await SharedPreferences.getInstance();
   await NotificationService.init();
   await PushService.init();
+  await Voice.init(prefs);
   runApp(ProviderScope(overrides: [prefsProvider.overrideWithValue(prefs)], child: const StudyLockApp()));
 }
 
@@ -25,6 +31,9 @@ class StudyLockApp extends ConsumerStatefulWidget {
 }
 
 class _S extends ConsumerState<StudyLockApp> with WidgetsBindingObserver {
+  Timer? _blockedRetry;
+  int _blockedBackoffSeconds = 30;
+
   @override
   void initState() {
     super.initState();
@@ -35,10 +44,12 @@ class _S extends ConsumerState<StudyLockApp> with WidgetsBindingObserver {
       if (r != null && r.isNotEmpty && ref.read(prefsProvider).getString('token') != null) ref.read(routerProvider).go(r);
       _syncBlockedLog();
     });
+    _blockedRetry = Timer.periodic(const Duration(seconds: 30), (_) => _syncBlockedLog());
   }
 
   @override
   void dispose() {
+    _blockedRetry?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -51,11 +62,19 @@ class _S extends ConsumerState<StudyLockApp> with WidgetsBindingObserver {
   /// Native blocks (YouTube/Instagram... "Stay in Focus" popup) are queued on the phone and uploaded here.
   Future<void> _syncBlockedLog() async {
     if (ref.read(prefsProvider).getString('token') == null) return;
-    final ev = await Blocker.drainBlockedLog();
+    final ev = await Blocker.peekBlockedLog();
     if (ev.isEmpty) return;
     try {
       await ref.read(repoProvider).logBlocked(ev);
-    } catch (_) {}
+      await Blocker.acknowledgeBlockedLog(ev.map((e) => e['id']?.toString()).whereType<String>().toList());
+      _blockedBackoffSeconds = 30;
+      _blockedRetry?.cancel();
+      _blockedRetry = Timer.periodic(Duration(seconds: _blockedBackoffSeconds), (_) => _syncBlockedLog());
+    } catch (_) {
+      _blockedBackoffSeconds = (_blockedBackoffSeconds * 2).clamp(30, 600).toInt();
+      _blockedRetry?.cancel();
+      _blockedRetry = Timer.periodic(Duration(seconds: _blockedBackoffSeconds), (_) => _syncBlockedLog());
+    }
   }
 
   @override

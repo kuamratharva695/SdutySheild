@@ -1,5 +1,5 @@
 // ======= CHANGE THIS ONE FLAG TO SWITCH MOCK <-> REAL BACKEND =======
-const bool USE_MOCK_API = false;
+const bool USE_MOCK_API = true;
 
 const String kAppName = 'Study Lock';
 const String kPackageName = 'com.studyshield.app';

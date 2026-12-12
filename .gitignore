@@ -1,4 +1,79 @@
+# Miscellaneous
+*.class
+*.lock
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.buildlog/
+.history
+.svn/
+
+# Keep pubspec.lock tracked for consistent dependency versions
+!/pubspec.lock
+
+# IDE / Editor files (VS Code, Codespaces, Android Studio / IntelliJ)
+*.iml
+*.ipr
+*.iws
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.classpath
+.project
+.settings/
+.ccls-cache
+
+# Flutter / Dart / Pub related
+**/doc/api/
 .dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-preload-cache/
+.pub-cache/
+.pub/
 build/
-.flutter-plugins*
-android/local.properties
+flutter_*.png
+linked_*.ds
+unlinked.ds
+unlinked_spec.ds
+
+# Symbolication & Obfuscation maps
+app.*.symbols
+app.*.map.json
+
+# Android / Gradle related
+**/android/**/gradle-wrapper.jar
+.gradle/
+**/android/captures/
+**/android/gradlew
+**/android/gradlew.bat
+**/android/local.properties
+**/android/**/GeneratedPluginRegistrant.java
+/android/app/debug
+/android/app/profile
+/android/app/release
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Environment variables (Keep .env.example tracked, ignore real .env files)
+.env
+.env.*
+!.env.example
+
+# Signing & Keystore secrets (Never commit release keys)
+*.jks
+*.keystore
+*.p12
+android/key.properties
+**/key.properties
+
+# Firebase / Google Services config (Optional: uncomment if you want to keep them private)
+# android/app/google-services.json
+# ios/Runner/GoogleService-Info.plist
+# lib/firebase_options.dart

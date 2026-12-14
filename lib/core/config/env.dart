@@ -14,6 +14,8 @@ class Env {
     return (v == null || v.isEmpty) ? d : v;
   }
 
+  static bool get hasApiUrl => (dotenv.env['API_BASE_URL'] ?? '').trim().isNotEmpty;
+
   static String get apiBaseUrl => _g('API_BASE_URL', 'http://10.0.2.2:3000/api');
 
   /// Facebook App ID (developers.facebook.com). Required by Instagram for direct Story sharing.

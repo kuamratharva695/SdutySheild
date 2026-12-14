@@ -62,6 +62,7 @@ class StudyShieldForegroundService : Service() {
             Store.logBlocked(this, pkg, label, "Fallback UsageStats enforcement")
             val overlay = Intent(this, BlockOverlayActivity::class.java).apply {
                 putExtra("appName", label)
+                putExtra("pkg", pkg)
                 putExtra("reason", "Blocked during focus")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
@@ -80,7 +81,7 @@ class StudyShieldForegroundService : Service() {
             val notification = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "studyshield_permission") else @Suppress("DEPRECATION") Notification.Builder(this)
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(22,
                 notification.setContentTitle("Accessibility protection stopped")
-                    .setContentText("Tap to re-enable Study Lock blocker")
+                    .setContentText("Tap to re-enable Study Shield blocker")
                     .setSmallIcon(R.drawable.ic_launcher)
                     .setContentIntent(pi)
                     .setPriority(Notification.PRIORITY_HIGH)
@@ -93,7 +94,7 @@ class StudyShieldForegroundService : Service() {
         val text = if (rem < 0) "Focus Running" else "Focus Running - ${Store.fmt(rem)} Remaining"
         val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "studyshield_focus") else @Suppress("DEPRECATION") Notification.Builder(this)
-        return b.setContentTitle("Study Lock").setContentText(text).setSmallIcon(R.drawable.ic_launcher).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(pi).build()
+        return b.setContentTitle("Study Shield").setContentText(text).setSmallIcon(R.drawable.ic_launcher).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(pi).build()
     }
 
     override fun onDestroy() {
@@ -118,6 +119,7 @@ class AppMonitorFallbackWorker(
             } catch (_: Exception) { pkg }
             val intent = Intent(applicationContext, BlockOverlayActivity::class.java).apply {
                 putExtra("appName", label)
+                putExtra("pkg", pkg)
                 putExtra("reason", "Fallback blocked app detection")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }

@@ -40,13 +40,14 @@ class _Sp extends ConsumerState<SplashScreen> with SingleTickerProviderStateMixi
 
   Future<void> _go() async {
     await Future.delayed(const Duration(milliseconds: 1500));
-    final ok = await ref.read(authProvider.notifier).restore();
+    var ok = await ref.read(authProvider.notifier).restore();
+    if (!ok) ok = await ref.read(authProvider.notifier).autoLogin(); // reinstall: find the old account by itself, no set-up again
     if (!mounted) return;
     ok ? await goAfterAuth(context, ref) : context.go('/radar');
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(body: AppBg(strong: true, child: Center(child: FadeTransition(opacity: _c, child: ScaleTransition(scale: Tween(begin: .85, end: 1.0).animate(CurvedAnimation(parent: _c, curve: Curves.easeOutBack)), child: const Mascot(size: 260))))));
+  Widget build(BuildContext context) => Scaffold(body: AppBg(strong: true, child: Center(child: FadeTransition(opacity: _c, child: ScaleTransition(scale: Tween(begin: .85, end: 1.0).animate(CurvedAnimation(parent: _c, curve: Curves.easeOutBack)), child: const Mascot(size: 150))))));
 }
 
 // Radar intro + "Welcome" bottom sheet
@@ -71,6 +72,12 @@ class _Rd extends ConsumerState<RadarScreen> with SingleTickerProviderStateMixin
   void initState() {
     super.initState();
     _t = Timer.periodic(const Duration(milliseconds: 2600), (_) => setState(() => _msg = (_msg + 1) % _msgs.length));
+    // after "log out -> use another Gmail": open the Google picker sheet straight away
+    final p = ref.read(prefsProvider);
+    if (p.getBool('open_welcome') == true) {
+      p.remove('open_welcome');
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _welcome(); });
+    }
   }
 
   @override
@@ -110,7 +117,7 @@ class _Rd extends ConsumerState<RadarScreen> with SingleTickerProviderStateMixin
       builder: (c) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(22, 12, 22, 16), child: Column(mainAxisSize: MainAxisSize.min, children: [
         Container(width: 60, height: 5, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(3))),
         const SizedBox(height: 40),
-        const FittedBox(fit: BoxFit.scaleDown, child: Text('Welcome to Study Lock!', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800))),
+        const FittedBox(fit: BoxFit.scaleDown, child: Text('Welcome to Study Shield!', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800))),
         const SizedBox(height: 28),
         SizedBox(height: 56, width: double.infinity, child: FilledButton(onPressed: () => _checking(() => ref.read(authProvider.notifier).google()), style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF6FFF0), foregroundColor: Colors.black), child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [GoogleG(size: 22), SizedBox(width: 12), Text('Continue with Google', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))]))),
         const SizedBox(height: 12),
@@ -127,7 +134,7 @@ class _Rd extends ConsumerState<RadarScreen> with SingleTickerProviderStateMixin
   Widget build(BuildContext context) => Scaffold(
         body: AppBg(strong: true, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Column(children: [
           const SizedBox(height: 36),
-          const Text.rich(TextSpan(style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, height: 1.25), children: [TextSpan(text: 'Block distractions', style: TextStyle(color: Color(0xFF7ED957))), TextSpan(text: ' and\nstudy better with Study Lock')]), textAlign: TextAlign.center),
+          const Text.rich(TextSpan(style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, height: 1.25), children: [TextSpan(text: 'Block distractions', style: TextStyle(color: Color(0xFF7ED957))), TextSpan(text: ' and\nstudy better with Study Shield')]), textAlign: TextAlign.center),
           Expanded(child: Center(child: AspectRatio(aspectRatio: 1, child: AnimatedBuilder(animation: _c, builder: (_, __) => LayoutBuilder(builder: (ctx, k) {
             final s = k.maxWidth, sweep = _c.value * 360;
             final kids = <Widget>[
@@ -190,7 +197,7 @@ class CoachScreen extends ConsumerWidget {
     return Scaffold(
       body: AppBg(plain: true, child: Padding(padding: const EdgeInsets.fromLTRB(22, 0, 22, 28), child: Column(children: [
         const Spacer(),
-        Bubble([["Hi, $name! I'm your Study Lock focus coach!", false]], fs: 21, center: true),
+        Bubble([["Hi, $name! I'm your Study Shield focus coach!", false]], fs: 21, center: true),
         CustomPaint(size: const Size(24, 14), painter: _Tail()),
         const SizedBox(height: 4),
         const MascotAvatar(size: 112),

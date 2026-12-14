@@ -13,7 +13,7 @@ import '../core/ui.dart';
 import '../core/widgets.dart';
 import '../services/blocker_service.dart';
 
-// 13 Milestone card: only the logo (no "Study Lock" text), name = signup name
+// 13 Milestone card: only the logo (no "Study Shield" text), name = signup name
 class MilestoneScreen extends ConsumerStatefulWidget {
   const MilestoneScreen({super.key});
   @override
@@ -67,7 +67,7 @@ class _Ms extends ConsumerState<MilestoneScreen> {
       context.go(to);
     }
 
-    final msg = 'I focused for $mins minutes on Study Lock!${score != null ? ' Focus Score $score%' : ''}';
+    final msg = 'I focused for $mins minutes on Study Shield!${score != null ? ' Focus Score $score%' : ''}';
     return Scaffold(
       body: AppBg(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(30, 20, 30, 20), child: Column(children: [
         Container(width: 110, height: 110, decoration: BoxDecoration(color: C.green, shape: BoxShape.circle, boxShadow: [BoxShadow(color: C.green.withOpacity(.7), blurRadius: 40)]), child: const Icon(Icons.check, size: 64, color: Colors.white)),

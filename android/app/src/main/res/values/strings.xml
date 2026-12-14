@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Study Lock</string>
-    <string name="a11y_desc">Study Lock detects blocked apps, Reels/Shorts and websites while Focus Mode is ON.</string>
+    <string name="app_name">Study Shield</string>
+    <string name="a11y_desc">Study Shield detects blocked apps, Reels/Shorts and websites while Focus Mode is ON.</string>
     <string name="widget_desc">Today\'s study time and your goal</string>
 </resources>

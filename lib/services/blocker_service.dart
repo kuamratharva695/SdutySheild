@@ -20,6 +20,15 @@ class Blocker {
     });
   }
 
+  /// Stable id of this phone (survives uninstall / reinstall). Empty when unknown.
+  static Future<String> getDeviceId() async {
+    try {
+      return await _c.invokeMethod<String>('getDeviceId') ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   static Future<String?> getLaunchRoute() async {
     try {
       return await _c.invokeMethod<String>('getLaunchRoute');

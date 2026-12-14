@@ -7,6 +7,11 @@ import '../core/ui.dart';
 import '../core/widgets.dart';
 
 // 15 "<App> is blocked during focus" popup (Flutter fallback; the live overlay is native)
+String _pkgOf(String name) => const {
+      'youtube': 'com.google.android.youtube', 'instagram': 'com.instagram.android', 'facebook': 'com.facebook.katana', 'snapchat': 'com.snapchat.android',
+      'reddit': 'com.reddit.frontpage', 'whatsapp': 'com.whatsapp', 'chatgpt': 'com.openai.chatgpt', 'x': 'com.twitter.android', 'chrome': 'com.android.chrome',
+    }[name.toLowerCase()] ?? '';
+
 class BlockedScreen extends ConsumerWidget {
   final String app;
   const BlockedScreen({super.key, this.app = 'YouTube'});
@@ -14,11 +19,11 @@ class BlockedScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
         body: AppBg(plain: true, child: Padding(padding: const EdgeInsets.fromLTRB(22, 0, 22, 30), child: Column(children: [
           const Spacer(),
-          const Mascot(size: 220),
-          const Text('Study Lock', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w700)),
+          const Mascot(size: 90),
+          const Text('Study Shield', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
           const SizedBox(height: 22),
           Stack(clipBehavior: Clip.none, children: [
-            Container(width: 76, height: 76, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle), alignment: Alignment.center, child: Text(app.isEmpty ? '?' : app[0], style: const TextStyle(color: Colors.red, fontSize: 34, fontWeight: FontWeight.w800))),
+            BrandIcon(_pkgOf(app), size: 80, bundled: true), // real logo of the blocked app
             Positioned(right: -4, bottom: -2, child: Container(width: 26, height: 26, decoration: BoxDecoration(color: const Color(0xFFFF7A1A), shape: BoxShape.circle, border: Border.all(color: const Color(0xFF0B0B0C), width: 2)), child: const Icon(Icons.block, size: 16, color: Colors.white))),
           ]),
           const SizedBox(height: 18),
@@ -34,7 +39,7 @@ class BlockedScreen extends ConsumerWidget {
               });
             }, child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 28), decoration: BoxDecoration(color: const Color(0xFF171818), borderRadius: BorderRadius.circular(20)), child: const Column(children: [Text('Want to study on YouTube?', style: TextStyle(fontSize: 19)), SizedBox(height: 6), Text('Block shorts & distracting channels ›', style: TextStyle(color: C.green, fontSize: 16))]))),
           const SizedBox(height: 20),
-          BigButton('Stay in Focus', () => context.go('/home'), kind: 1),
+          BigButton('Back to Study', () => context.go('/home'), kind: 1),
         ]))),
       );
 }

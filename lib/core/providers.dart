@@ -39,19 +39,51 @@ class AuthNotifier extends StateNotifier<Map<String, dynamic>?> {
     }
   }
 
+  void _signedIn() {
+    ref.read(prefsProvider).remove('logged_out');
+    PushService.registerToken(_r);
+  }
+
   Future<void> login(String e, String p) async {
     state = await _r.login(e, p);
-    PushService.registerToken(_r);
+    _signedIn();
   }
 
   Future<void> register(String n, String e, String p) async {
     state = await _r.register(n, e, p);
-    PushService.registerToken(_r);
+    _signedIn();
   }
 
   Future<void> guest() async {
     state = await _r.guest();
-    PushService.registerToken(_r);
+    _signedIn();
+  }
+
+  /// Right after a reinstall: log in by itself so the user does not repeat sign-up and set-up.
+  ///  1. a Gmail that already used this app (silent Google sign-in; the server finds the old account by e-mail)
+  ///  2. the guest account of this phone (stable phone id)
+  /// Returns false when nothing is found: the normal login screen opens (a new Gmail simply creates a new account).
+  Future<bool> autoLogin() async {
+    if (USE_MOCK_API) return false;
+    final prefs = ref.read(prefsProvider);
+    if (prefs.getBool('logged_out') == true) return false; // the user logged out on purpose
+    try {
+      if (Env.googleWebClientId.isNotEmpty) {
+        final acc = await GoogleSignIn(scopes: ['email'], serverClientId: Env.googleWebClientId).signInSilently(suppressErrors: true);
+        final token = acc == null ? null : (await acc.authentication).idToken;
+        if (token != null) {
+          state = await _r.google(token);
+          _signedIn();
+          return true;
+        }
+      }
+    } catch (_) {}
+    try {
+      state = await _r.guest(restoreOnly: true);
+      _signedIn();
+      return true;
+    } catch (_) {}
+    return false;
   }
 
   Future<void> google() async {
@@ -66,19 +98,25 @@ class AuthNotifier extends StateNotifier<Map<String, dynamic>?> {
       if (token == null) throw ApiException('Google idToken missing. Configure OAuth client in Google Cloud.');
     }
     state = await _r.google(token);
-    PushService.registerToken(_r);
+    _signedIn();
   }
 
   Future<void> updateProfile(String name, String photo) async {
     state = await _r.updateProfile(name, photo);
   }
 
-  Future<void> logout() async {
+  /// [anotherGmail]: the user wants to sign in with a different Gmail / create a new account next, so the Google picker must show.
+  Future<void> logout({bool anotherGmail = false}) async {
     await Blocker.stopBlocking(force: false);
     try {
-      await GoogleSignIn().signOut();
+      final g = GoogleSignIn();
+      await g.signOut();
+      if (anotherGmail) await g.disconnect();
     } catch (_) {}
     await _r.logout();
+    final p = ref.read(prefsProvider);
+    await p.setBool('logged_out', true);
+    if (anotherGmail) await p.setBool('open_welcome', true);
     state = null;
   }
 
@@ -136,7 +174,7 @@ class BlocklistNotifier extends AsyncNotifier<Map<String, dynamic>> {
 
 final blocklistProvider = AsyncNotifierProvider<BlocklistNotifier, Map<String, dynamic>>(BlocklistNotifier.new);
 
-// ---------- Study Lock data ----------
+// ---------- Study Shield data ----------
 final onboardingProvider = FutureProvider<Map<String, dynamic>>((ref) => ref.read(repoProvider).getOnboarding());
 final settingsProvider = FutureProvider<Map<String, dynamic>>((ref) => ref.read(repoProvider).getSettings());
 final achievementsProvider = FutureProvider.autoDispose<Map<String, dynamic>>((ref) => ref.read(repoProvider).achievements());

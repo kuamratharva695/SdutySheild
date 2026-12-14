@@ -10,7 +10,7 @@ class Mascot extends StatelessWidget {
   final double size;
   const Mascot({super.key, this.size = 120});
   @override
-  Widget build(BuildContext context) => Image.asset('assets/images/logo.png', width: size, height: size, fit: BoxFit.contain, semanticLabel: 'Study Lock mascot');
+  Widget build(BuildContext context) => Image.asset('assets/images/logo.png', width: size, height: size, fit: BoxFit.contain, semanticLabel: 'Study Shield mascot');
 }
 
 class MascotAvatar extends StatelessWidget {
@@ -99,7 +99,7 @@ class BrandIcon extends ConsumerWidget {
   Widget _glyph(String pkg) {
     final f = _fb[pkg];
     if (f == null) {
-      return Container(width: size, height: size, alignment: Alignment.center, decoration: BoxDecoration(color: const Color(0xFF2A2C2B), borderRadius: BorderRadius.circular(size * .24)), child: Text(pkg.isEmpty ? '?' : pkg.split('.').last[0].toUpperCase(), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * .45)));
+      return Container(width: size, height: size, alignment: Alignment.center, decoration: BoxDecoration(color: const Color(0xFF2A2C2B), borderRadius: BorderRadius.circular(size * .24)), child: Icon(Icons.apps_rounded, size: size * .56, color: Colors.white70)); // neutral app icon, never a letter
     }
     final insta = pkg == 'com.instagram.android';
     return Container(

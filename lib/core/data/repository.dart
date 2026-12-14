@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../services/blocker_service.dart';
 import '../network/api_service.dart';
 import '../network/endpoints.dart';
 import 'local_db.dart';
@@ -41,14 +42,21 @@ class Repository {
   Future<Map<String, dynamic>> google(String idToken) async => _auth(await api.post(Endpoints.google, {'idToken': idToken}));
 
   /// "Skip & continue": anonymous account tied to this phone (name "Hero").
-  Future<Map<String, dynamic>> guest() async {
+  /// [restoreOnly] = only log in if a guest account of this phone already exists (used right after a reinstall); never creates one.
+  Future<Map<String, dynamic>> guest({bool restoreOnly = false}) async {
     var id = prefs.getString('device_id');
     if (id == null) {
-      final r = DateTime.now().microsecondsSinceEpoch.toRadixString(36) + (DateTime.now().hashCode ^ identityHashCode(this)).toRadixString(36);
-      id = 'd${r}x${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
+      // New install: use the phone's own stable id, so after uninstall + reinstall the same guest account is found again.
+      final native = await Blocker.getDeviceId();
+      if (native.length >= 8) {
+        id = 'a${native.replaceAll(RegExp(r'[^A-Za-z0-9]'), '')}x';
+      } else {
+        final r = DateTime.now().microsecondsSinceEpoch.toRadixString(36) + (DateTime.now().hashCode ^ identityHashCode(this)).toRadixString(36);
+        id = 'd${r}x${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
+      }
       await prefs.setString('device_id', id);
     }
-    return _auth(await api.post(Endpoints.guest, {'deviceId': id}));
+    return _auth(await api.post(Endpoints.guest, {'deviceId': id, if (restoreOnly) 'restoreOnly': true}));
   }
 
   Future<Map<String, dynamic>> me() async {

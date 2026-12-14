@@ -1,7 +1,6 @@
 package com.studyshield.app
 
 import android.app.AppOpsManager
-import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -121,6 +120,8 @@ class MainActivity : FlutterActivity() {
                             wm.requestPinAppWidget(ComponentName(this, StudyLockWidget::class.java), null, null)
                         result.success(ok)
                     }
+                    // Stable id of this phone + this app signing key. It survives uninstall / reinstall, so a guest account is found again.
+                    "getDeviceId" -> result.success(Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "")
                     "getLaunchRoute" -> { result.success(pendingRoute); pendingRoute = null }
                     else -> result.notImplemented()
                 }
@@ -177,7 +178,6 @@ class MainActivity : FlutterActivity() {
             s.contains(cn.flattenToString(), true) || s.contains(cn.flattenToShortString(), true)
         }
         "notificationListener" -> (Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: "").contains(packageName)
-        "deviceAdmin" -> (getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager).isAdminActive(ComponentName(this, StudyShieldDeviceAdmin::class.java))
         "battery" -> (getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
         else -> false
     }
@@ -188,10 +188,6 @@ class MainActivity : FlutterActivity() {
             "overlay" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
             "accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             "notificationListener" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-            "deviceAdmin" -> Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(this@MainActivity, StudyShieldDeviceAdmin::class.java))
-                putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Prevents uninstalling Study Lock while Strict Lock is ON.")
-            }
             "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
             else -> return
         }
@@ -210,7 +206,6 @@ class MainActivity : FlutterActivity() {
         "overlay" -> Settings.canDrawOverlays(this)
         "accessibility" -> check(type)
         "notificationListener" -> check(type)
-        "deviceAdmin" -> check(type)
         "battery" -> check(type)
         "oemAutostart" -> Store.p(this).getBoolean("oemAutostartEnabled", false)
         "appInfo" -> true
@@ -231,10 +226,6 @@ class MainActivity : FlutterActivity() {
                 "accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 "notificationListener" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                 "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
-                "deviceAdmin" -> Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                    putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, ComponentName(this@MainActivity, StudyShieldDeviceAdmin::class.java))
-                    putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Prevents removal of Study Lock while Strict Lock is ON.")
-                }
                 "appInfo" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
                 "oemAutostart" -> oemAutoStartIntent()
                 else -> null

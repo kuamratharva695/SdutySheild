@@ -12,7 +12,7 @@
         android:layout_height="64dp"
         android:layout_alignParentEnd="true"
         android:layout_alignParentBottom="true"
-        android:contentDescription="Study Lock"
+        android:contentDescription="Study Shield"
         android:src="@drawable/logo" />
 
     <TextView

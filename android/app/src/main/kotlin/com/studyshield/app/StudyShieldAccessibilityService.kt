@@ -27,6 +27,18 @@ class StudyShieldAccessibilityService : AccessibilityService() {
     private val pillIgnore = setOf("com.android.systemui", "com.google.android.inputmethod.latin", "com.samsung.android.honeyboard", "com.touchtype.swiftkey", "com.android.inputmethod.latin")
     private var lastBlock = 0L
     private var curPkg = ""
+    private var lastScan = 0L
+    private var lastLongPressAt = 0L
+    private var lastLongPressText = ""
+    private var launcherCache: Set<String> = emptySet()
+    private var launcherAt = 0L
+    // names the phone may show for this app (label + old name): used to find "Uninstall <app>?" screens
+    private val appNames: Set<String> by lazy {
+        val n = HashSet<String>()
+        try { n.add(packageManager.getApplicationLabel(applicationInfo).toString().lowercase()) } catch (_: Exception) {}
+        n.addAll(listOf("study shield", "study lock", "studyshield"))
+        n
+    }
     private val usageCache = HashMap<String, Pair<Long, Long>>()
 
     private val settingsPkgs = setOf(
@@ -64,17 +76,64 @@ class StudyShieldAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun launchers(): Set<String> {
+        val now = System.currentTimeMillis()
+        if (launcherCache.isNotEmpty() && now - launcherAt < 60_000) return launcherCache
+        val out = HashSet<String>()
+        try {
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            packageManager.queryIntentActivities(home, 0).forEach { out.add(it.activityInfo.packageName) }
+        } catch (_: Exception) {}
+        out.addAll(listOf("com.android.launcher", "com.android.launcher3", "com.google.android.apps.nexuslauncher", "com.sec.android.app.launcher",
+            "com.miui.home", "com.coloros.launcher", "com.oppo.launcher", "com.oplus.launcher", "com.vivo.launcher", "com.realme.launcher", "net.oneplus.launcher", "com.nothing.launcher"))
+        launcherCache = out; launcherAt = now
+        return out
+    }
+
+    /** Visible text of the windows that belong to [pkg] (dialogs and popup menus are often separate windows), lowercase, capped.
+     *  Only that package is read, so our own app's text behind a pulled-down shade can never trigger a block. */
+    private fun screenText(pkg: String): String {
+        val sb = StringBuilder()
+        var found = false
+        fun add(root: AccessibilityNodeInfo?) {
+            if (root == null || sb.length > 8000) return
+            if (root.packageName?.toString() != pkg) return
+            found = true
+            scan(root, 0) { n ->
+                n.text?.let { sb.append(it).append(' ') }
+                n.contentDescription?.let { sb.append(it).append(' ') }
+                sb.length > 8000
+            }
+        }
+        try { windows?.forEach { add(it.root) } } catch (_: Exception) {}
+        if (!found) add(rootInActiveWindow)
+        return sb.toString().lowercase()
+    }
+
+    private fun mentionsUs(t: String) = appNames.any { t.contains(it) }
+
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         if (e == null) return
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName) {
-            // Back inside Study Lock: hide the floating timer pill. (Our own overlay windows must not hide it.)
+            // our own screens: hide the floating pill inside the app and on the blocked screens
             val cn = e.className?.toString() ?: ""
-            if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && (cn.contains("MainActivity") || cn.contains("FlutterActivity"))) removePill()
+            if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                (cn.contains("MainActivity") || cn.contains("FlutterActivity") || cn.contains("BlockOverlayActivity"))) removePill()
             return
         }
         curPkg = pkg
         val type = e.eventType
+
+        // The icon that was long-pressed on the home screen (the popup menu itself does not show the app name).
+        if (type == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED) {
+            if (pkg in launchers()) {
+                val src = try { e.source } catch (_: Exception) { null }
+                lastLongPressText = ((e.text?.joinToString(" ") ?: "") + " " + (e.contentDescription ?: "") + " " + (src?.text ?: "") + " " + (src?.contentDescription ?: "")).lowercase().trim()
+                lastLongPressAt = System.currentTimeMillis()
+            }
+            return
+        }
         if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
             type != AccessibilityEvent.TYPE_VIEW_SCROLLED) return
@@ -82,27 +141,62 @@ class StudyShieldAccessibilityService : AccessibilityService() {
 
         val focus = Store.focusOn(this)
         val strict = focus && Store.strict(this)
+        val isLauncher = pkg in launchers()
 
-        // ---- Floating green timer pill while another app is open ----
-        if (stateChanged && focus && pkg !in pillIgnore && !pkg.contains("inputmethod", true) && !pkg.contains("keyboard", true)) showPill()
+        // ---- Floating green timer pill: only over other (non-blocked, non-home) apps ----
+        if (isLauncher) { if (stateChanged) removePill() }
+        else if (stateChanged && focus && overlay == null && pkg !in pillIgnore && !pkg.contains("inputmethod", true) && !pkg.contains("keyboard", true) &&
+            pkg !in blockedPackages && pkg !in Store.scheduledBlocked(this)) showPill()
 
-        // ---- Strict Lock: Settings / App Info / Play Store / Device Admin / Power menu ----
+        // ---- Strict mode: uninstall (home-screen menu, "Uninstall?" dialog, App info, Settings > Apps, Play Store), Accessibility off, force stop, clear data ----
         if (strict) {
-            val tamperText = (e.text?.joinToString(" ") ?: "") + " " + (e.contentDescription?.toString() ?: "")
-            if (pkg in settingsPkgs || pkg.startsWith("com.samsung.android.lool") ||
-                pkg in setOf("com.miui.securitycenter", "com.coloros.safecenter", "com.iqoo.secure") ||
-                tamperText.contains("Study Lock", true) && (tamperText.contains("force stop", true) ||
-                    tamperText.contains("accessibility", true) || tamperText.contains("device admin", true))) {
-                val cls = e.className?.toString() ?: ""
-                val uninstall = cls.contains("Uninstall", true) || tamperText.contains("uninstall", true) ||
-                    scan(rootInActiveWindow, 0) { n -> ((n.text?.toString() ?: "") + " " + (n.contentDescription?.toString() ?: "")).contains("uninstall", true) }
-                performGlobalAction(GLOBAL_ACTION_BACK)
-                return strictBlock(if (uninstall) 2 else 1)
+            val now = System.currentTimeMillis()
+            val isSettings = pkg in settingsPkgs || pkg.startsWith("com.samsung.android.lool") ||
+                pkg in setOf("com.miui.securitycenter", "com.coloros.safecenter", "com.iqoo.secure", "com.oplus.battery", "com.coloros.phonemanager")
+            val isStore = pkg == "com.android.vending"
+
+            // Only pages about OUR app are blocked. Other apps (their uninstall, their Settings pages) work normally.
+            // 1) Settings / installer / OEM security apps: our App info (Uninstall, Force stop, Clear data), our Accessibility service, uninstall dialog naming us
+            if (isSettings) {
+                val t = screenText(pkg)
+                if (mentionsUs(t)) {
+                    val uninstall = t.contains("uninstall") || t.contains("remove app") || (e.className?.toString() ?: "").contains("Uninstall", true)
+                    val protectedPage = t.contains("force stop") || t.contains("clear data") || t.contains("clear storage") ||
+                        t.contains("accessibility") || t.contains("blocker") || t.contains("device admin")
+                    if (uninstall || protectedPage) {
+                        performGlobalAction(GLOBAL_ACTION_BACK)
+                        return strictBlock(if (uninstall) 2 else 1)
+                    }
+                }
             }
-            if (pkg == "com.android.vending") { performGlobalAction(GLOBAL_ACTION_BACK); return strictBlock(1) }
+            // 2) Play Store page of our app with an Uninstall button
+            if (isStore) {
+                val t = screenText(pkg)
+                if (mentionsUs(t) && t.contains("uninstall")) { performGlobalAction(GLOBAL_ACTION_BACK); return strictBlock(2) }
+            }
+            // 3) Power menu
             if (pkg == "com.android.systemui" && stateChanged && looksLikePowerMenu()) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 return strictBlock(3)
+            }
+            // 4) Home screen: the "Uninstall <app>?" dialog / drag-to-uninstall that names us, or the long-press menu of OUR icon.
+            //    The long-press menu itself does not show an app name, so the pressed icon is remembered (typeViewLongClicked).
+            //    If the phone does not tell which icon was pressed, the menu is left alone: the "Uninstall Study Shield?" dialog that follows is blocked.
+            if ((isLauncher || stateChanged) && now - lastScan > 250) {
+                lastScan = now
+                val t = screenText(pkg)
+                if (t.contains("uninstall")) {
+                    val pressedUs = now - lastLongPressAt < 8000 && mentionsUs(lastLongPressText)
+                    if (mentionsUs(t) || (isLauncher && pressedUs)) {
+                        performGlobalAction(GLOBAL_ACTION_BACK)
+                        return strictBlock(2)
+                    }
+                }
+                // notification shade shortcut to our App info / notification controls
+                if (pkg == "com.android.systemui" && mentionsUs(t) && (t.contains("app info") || t.contains("turn off notifications"))) {
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    return strictBlock(1)
+                }
             }
         }
 
@@ -195,15 +289,8 @@ class StudyShieldAccessibilityService : AccessibilityService() {
         lastBlock = now
         val label = labelOf(curPkg)
         Store.logBlocked(this, curPkg, label, reason)
+        removePill()
         performGlobalAction(GLOBAL_ACTION_HOME)
-        try {
-            val overlay = Intent(this, BlockOverlayActivity::class.java).apply {
-                putExtra("appName", label)
-                putExtra("reason", reason)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }
-            startActivity(overlay)
-        } catch (_: Exception) {}
         showOverlay(curPkg, label, reason)
     }
 
@@ -213,86 +300,53 @@ class StudyShieldAccessibilityService : AccessibilityService() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun tv(text: String, size: Float, bold: Boolean = false, color: Int = Color.WHITE) = TextView(this).apply {
-        this.text = text; textSize = size; setTextColor(color); gravity = Gravity.CENTER
-        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-        setPadding(0, dp(6), 0, dp(6))
-    }
+    private fun overlayParams() = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        PixelFormat.TRANSLUCENT
+    )
 
-    /** "<App> is blocked during focus" screen: mascot logo, app name, "Stay in Focus". */
+    /** "<App> is blocked" screen: real app logo on top, Back to Study at the bottom. */
     private fun showOverlay(pkg: String, label: String, reason: String) {
         handler.post {
             removeOverlay()
+            removePill()
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-            val root = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                setBackgroundColor(Color.parseColor("#F20B0B0C")); setPadding(dp(22), dp(40), dp(22), dp(40))
+            val built = BlockScreen.blockedApp(this, pkg, label, reason) {
+                Store.logBlocked(this, pkg, label, reason, "stay_in_focus")
+                removeOverlay()
+                if (Store.focusOn(this) && Store.strict(this)) performGlobalAction(GLOBAL_ACTION_HOME) // never lead into our own app during Strict mode
+                else try { startActivity(Intent(this, MainActivity::class.java).putExtra("route", "/home").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)) } catch (_: Exception) { performGlobalAction(GLOBAL_ACTION_HOME) }
             }
-            root.addView(android.widget.ImageView(this).apply {
-                setImageResource(R.drawable.logo)
-                layoutParams = LinearLayout.LayoutParams(dp(100), dp(100))
-            })
-            root.addView(tv("Study Lock", 30f, true))
-            try {
-                root.addView(android.widget.ImageView(this).apply {
-                    setImageDrawable(packageManager.getApplicationIcon(pkg))
-                    layoutParams = LinearLayout.LayoutParams(dp(64), dp(64)).apply { topMargin = dp(18) }
-                })
-            } catch (_: Exception) {}
-            root.addView(tv("$label is blocked\nduring focus", 24f, true))
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.parseColor("#171818")); cornerRadius = dp(20).toFloat() }
-                setPadding(dp(16), dp(22), dp(16), dp(22))
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(26) }
-            }
-            if (pkg == "com.google.android.youtube") {
-                card.addView(tv("Want to study on YouTube?", 17f))
-                card.addView(tv("Block shorts & distracting channels \u203A", 14f, color = Color.parseColor("#8AFF3C")))
-            } else {
-                card.addView(tv(reason, 15f, color = Color.LTGRAY))
-            }
-            root.addView(card)
-            root.addView(tv("Remaining  ", 13f, color = Color.LTGRAY))
-            val time = tv("--:--:--", 30f, true)
-            root.addView(time)
-            root.addView(Button(this).apply {
-                text = "Stay in Focus"; isAllCaps = false; setTextColor(Color.parseColor("#06210A"))
-                background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.parseColor("#F6FFF0")); cornerRadius = dp(28).toFloat() }
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)).apply { topMargin = dp(18) }
-                setOnClickListener {
-                    Store.logBlocked(this@StudyShieldAccessibilityService, pkg, label, reason, "stay_in_focus")
-                    removeOverlay(); performGlobalAction(GLOBAL_ACTION_HOME)
-                }
-            })
-            val lp = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT
-            )
-            try { wm.addView(root, lp); overlay = root } catch (_: Exception) {
-                // fallback: open the in-app blocked screen
-                startActivity(Intent(this, MainActivity::class.java).putExtra("route", "/blocked?app=" + Uri.encode(label)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            try { wm.addView(built.root, overlayParams()); overlay = built.root } catch (_: Exception) {
+                // could not draw the overlay: open the same screen as an activity
+                try {
+                    startActivity(Intent(this, BlockOverlayActivity::class.java).apply {
+                        putExtra("appName", label); putExtra("reason", reason); putExtra("pkg", pkg)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    })
+                } catch (_: Exception) {}
                 return@post
             }
             ticker = object : Runnable {
                 override fun run() {
                     if (overlay == null) return
-                    time.text = Store.fmt(Store.remainingSec(this@StudyShieldAccessibilityService))
+                    built.time.text = Store.fmt(Store.remainingSec(this@StudyShieldAccessibilityService))
                     handler.postDelayed(this, 1000)
                 }
             }.also { handler.post(it) }
         }
     }
 
-    // ---------------- Strict Lock screen (our logo + name, never opens the app) ----------------
+    // ---------------- Strict mode screen (our logo + name, never opens the app) ----------------
     /** kind 1 = settings locked, 2 = uninstall attempt, 3 = power menu */
     private fun strictBlock(kind: Int) {
         val now = System.currentTimeMillis()
         if (now - lastBlock < 1200) return
         lastBlock = now
-        Store.logBlocked(this, curPkg, "Study Lock", if (kind == 2) "Uninstall attempt blocked (Strict mode)" else "Settings locked (Strict mode)")
+        Store.logBlocked(this, curPkg, getString(R.string.app_name), if (kind == 2) "Uninstall attempt blocked (Strict mode)" else "Settings locked (Strict mode)")
+        removePill()
         performGlobalAction(GLOBAL_ACTION_HOME)
         showStrictOverlay(kind)
     }
@@ -300,53 +354,21 @@ class StudyShieldAccessibilityService : AccessibilityService() {
     private fun showStrictOverlay(kind: Int) {
         handler.post {
             removeOverlay()
-            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-            val root = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                setBackgroundColor(Color.parseColor("#F20B0B0C")); setPadding(dp(24), dp(40), dp(24), dp(40))
-            }
-            root.addView(android.widget.ImageView(this).apply {
-                setImageResource(R.drawable.logo)
-                layoutParams = LinearLayout.LayoutParams(dp(96), dp(96))
-            })
-            root.addView(tv("Study Lock", 28f, true))
-            val title = when (kind) { 2 -> "You can't uninstall\nStudy Lock right now"; 3 -> "Power menu is locked"; else -> "Settings are locked" }
-            root.addView(tv(title, 22f, true))
+            val name = getString(R.string.app_name)
+            val title = when (kind) { 2 -> "Uninstall is blocked"; 3 -> "Power menu is locked"; else -> "This page is locked" }
             val msg = when (kind) {
-                2 -> "Timer is on and Strict mode is on.\nThis app can't be uninstalled until the timer ends."
-                3 -> "Timer is on and Strict mode is on.\nThis opens again when the timer ends."
-                else -> "Timer is on and Strict mode is on.\nSettings open again when the timer ends."
+                2 -> "You can't uninstall $name right now.\nYour focus timer is running and Strict mode is on."
+                3 -> "Your focus timer is running and Strict mode is on.\nThis opens again when the timer ends."
+                else -> "Your focus timer is running and Strict mode is on.\nThis page opens again when the timer ends."
             }
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.parseColor("#171818")); cornerRadius = dp(20).toFloat() }
-                setPadding(dp(16), dp(20), dp(16), dp(20))
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(24) }
-            }
-            card.addView(tv("\uD83D\uDD12  Strict mode ON", 15f, true, Color.parseColor("#7ED957")))
-            card.addView(tv(msg, 15f, color = Color.LTGRAY))
-            root.addView(card)
-            root.addView(tv("Timer remaining", 13f, color = Color.LTGRAY))
-            val time = tv("--:--:--", 30f, true)
-            root.addView(time)
-            root.addView(Button(this).apply {
-                text = "OK"; isAllCaps = false; setTextColor(Color.parseColor("#06210A"))
-                background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.parseColor("#F6FFF0")); cornerRadius = dp(28).toFloat() }
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)).apply { topMargin = dp(18) }
-                setOnClickListener { removeOverlay(); performGlobalAction(GLOBAL_ACTION_HOME) } // never opens Study Lock itself
-            })
-            val lp = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT
-            )
-            try { wm.addView(root, lp); overlay = root } catch (_: Exception) { return@post }
+            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+            val built = BlockScreen.strictScreen(this, title, msg) { removeOverlay(); performGlobalAction(GLOBAL_ACTION_HOME) } // only closes the screen, never opens the app
+            try { wm.addView(built.root, overlayParams()); overlay = built.root } catch (_: Exception) { return@post }
             ticker = object : Runnable {
                 override fun run() {
                     if (overlay == null) return
-                    if (!Store.focusOn(this@StudyShieldAccessibilityService)) { removeOverlay(); return }
-                    time.text = Store.fmt(Store.remainingSec(this@StudyShieldAccessibilityService))
+                    if (!Store.focusOn(this@StudyShieldAccessibilityService)) { removeOverlay(); return } // timer over: the screen goes away by itself
+                    built.time.text = Store.fmt(Store.remainingSec(this@StudyShieldAccessibilityService))
                     handler.postDelayed(this, 1000)
                 }
             }.also { handler.post(it) }
@@ -363,7 +385,7 @@ class StudyShieldAccessibilityService : AccessibilityService() {
 
     private fun showPill() {
         handler.post {
-            if (pill != null || !Store.focusOn(this)) return@post
+            if (pill != null || overlay != null || !Store.focusOn(this)) return@post
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL

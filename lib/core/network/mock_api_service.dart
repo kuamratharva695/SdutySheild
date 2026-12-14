@@ -438,7 +438,7 @@ class MockApiService implements ApiService {
         final plan = '${b['plan']}';
         if (!prices.containsKey(plan)) throw ApiException('Invalid plan', 400);
         final oid = _id('order');
-        return {'orderId': oid, 'txnid': 'TXN${DateTime.now().millisecondsSinceEpoch}', 'amount': prices[plan], 'plan': plan, 'productinfo': 'Study Lock $plan', 'currency': 'INR', 'autoPay': false};
+        return {'orderId': oid, 'txnid': 'TXN${DateTime.now().millisecondsSinceEpoch}', 'amount': prices[plan], 'plan': plan, 'productinfo': 'Study Shield $plan', 'currency': 'INR', 'autoPay': false};
       }
       case 'POST /subscription/verify': {
         final id = _uid();

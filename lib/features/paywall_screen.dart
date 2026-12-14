@@ -46,7 +46,7 @@ class _Pw extends ConsumerState<PaywallScreen> {
       await ref.read(paymentProvider).pay(kProPlan['id'] as String, _gw, phone: phone, launcher: (action, fields) => Navigator.of(context).push<Map<String, dynamic>>(MaterialPageRoute(builder: (_) => PayUCheckoutPage(action: action, fields: fields))));
       ref.invalidate(subscriptionProvider);
       if (mounted) {
-        toast(context, 'Study Lock PRO is active for 1 month. No auto-pay.');
+        toast(context, 'Study Shield PRO is active for 1 month. No auto-pay.');
         context.go('/home');
       }
     } catch (e) {
@@ -64,10 +64,10 @@ class _Pw extends ConsumerState<PaywallScreen> {
         Padding(padding: const EdgeInsets.fromLTRB(8, 4, 16, 0), child: Row(children: [
           IconButton(tooltip: 'Close', onPressed: () => context.go('/home'), icon: const Icon(Icons.close)),
           const Spacer(),
-          ActionChip(label: const Text('Need help?'), backgroundColor: const Color(0xFF17211A), side: BorderSide.none, onPressed: () => showDialog(context: context, builder: (d) => AlertDialog(title: const Text('Need help?'), content: const Text('Study Lock PRO costs Rs.1 for 1 month. It is a one-time payment: no auto-pay and no auto-renew is ever set. You can pay with GPay (UPI) or Google Play, or ask a parent to pay.'), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))]))),
+          ActionChip(label: const Text('Need help?'), backgroundColor: const Color(0xFF17211A), side: BorderSide.none, onPressed: () => showDialog(context: context, builder: (d) => AlertDialog(title: const Text('Need help?'), content: const Text('Study Shield PRO costs Rs.1 for 1 month. It is a one-time payment: no auto-pay and no auto-renew is ever set. You can pay with GPay (UPI) or Google Play, or ask a parent to pay.'), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))]))),
         ])),
         Expanded(child: ListView(padding: const EdgeInsets.symmetric(horizontal: 20), children: [
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [const Text('Study Lock', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700)), const SizedBox(width: 8), Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3), decoration: BoxDecoration(color: C.gold, borderRadius: BorderRadius.circular(14)), child: const Text('PRO', style: TextStyle(color: Color(0xFF2B2200), fontWeight: FontWeight.w800, fontSize: 18)))]),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [const Text('Study Shield', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700)), const SizedBox(width: 8), Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3), decoration: BoxDecoration(color: C.gold, borderRadius: BorderRadius.circular(14)), child: const Text('PRO', style: TextStyle(color: Color(0xFF2B2200), fontWeight: FontWeight.w800, fontSize: 18)))]),
           const Text('Start your PRO for', textAlign: TextAlign.center, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600)),
           Text('₹1', textAlign: TextAlign.center, style: TextStyle(fontSize: 118, height: 1.05, fontWeight: FontWeight.w800, color: C.gold, shadows: [Shadow(color: C.gold.withOpacity(.5), blurRadius: 30)])),
           const Text('Only ₹1 for 1 Month', textAlign: TextAlign.center, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700)),
@@ -97,7 +97,7 @@ class _Pw extends ConsumerState<PaywallScreen> {
               Expanded(child: SizedBox(height: 54, child: FilledButton(onPressed: _busy ? null : _pay, style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black), child: Text(_busy ? 'Please wait...' : 'Try for ₹1', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))))),
             ]),
             const SizedBox(height: 10),
-            SizedBox(width: double.infinity, height: 48, child: OutlinedButton(onPressed: () => Share.share('Please pay Rs.1 so I can start Study Lock PRO for 1 month (no auto-pay, no auto renew). It helps me focus on my studies.'), style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Color(0xFF555555)), shape: const StadiumBorder()), child: const Text('Ask Parent to Pay'))),
+            SizedBox(width: double.infinity, height: 48, child: OutlinedButton(onPressed: () => Share.share('Please pay Rs.1 so I can start Study Shield PRO for 1 month (no auto-pay, no auto renew). It helps me focus on my studies.'), style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Color(0xFF555555)), shape: const StadiumBorder()), child: const Text('Ask Parent to Pay'))),
           ]),
         ),
       ])),

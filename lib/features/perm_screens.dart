@@ -18,9 +18,11 @@ class PermissionWizardScreen extends StatefulWidget {
 
 class _PermissionWizardScreenState extends State<PermissionWizardScreen>
     with WidgetsBindingObserver {
-  static const _mandatory = <String>['notifications', 'overlay', 'usage', 'accessibility', 'battery', 'oemAutostart'];
+  // Same order as the onboarding steps: auto-start, background, accessibility, usage, overlay, device & app notifications
+  static const _mandatory = <String>['oemAutostart', 'battery', 'accessibility', 'usage', 'overlay', 'notificationListener', 'notifications'];
   static const _names = <String, String>{
     'notifications': 'Notifications',
+    'notificationListener': 'Device & app notifications',
     'overlay': 'Display over other apps',
     'usage': 'Usage access',
     'accessibility': 'Accessibility',
@@ -133,13 +135,6 @@ class _PermissionWizardScreenState extends State<PermissionWizardScreen>
                 ],
               ),
             ),
-          const SizedBox(height: 12),
-          const Text('Recommended', style: TextStyle(fontWeight: FontWeight.w700)),
-          ListTile(
-            title: const Text('Notification Access'),
-            trailing: const Text('Optional'),
-            onTap: () => Blocker.openPermission('notificationListener'),
-          ),
         ],
       ),
     ),
@@ -147,6 +142,7 @@ class _PermissionWizardScreenState extends State<PermissionWizardScreen>
 
   static String _why(String type) => switch (type) {
         'notifications' => 'Distracting apps aur focus alerts ke liye.',
+        'notificationListener' => 'Device & app notifications: distracting apps ki notifications study time mein chup karane ke liye.',
         'overlay' => 'Blocked app ke upar turant warning screen dikhane ke liye.',
         'usage' => 'Distracting apps ko foreground mein detect karne ke liye.',
         'accessibility' => 'App, website, Shorts/Reels aur Strict Lock ko reliably protect karne ke liye.',
@@ -163,10 +159,12 @@ class _Step {
 }
 
 const _steps = <String, _Step>{
-  'usage': _Step([['To ', false], ['find your distracting apps', true], [', we need usage access.', false]], 'Usage permission', 'usage', '/perm/accessibility', 'Usage access lets Study Lock see which app is open, so it can block distracting apps and apply daily limits.', 'google'),
-  'accessibility': _Step([['To ', false], ['block distracting apps', true], [', we need accessibility access.', false]], 'Accessibility permission', 'accessibility', '/perm/overlay', 'Accessibility lets Study Lock detect a blocked app, Reels/Shorts and protect Settings during Strict Lock. It never reads your messages or passwords.', 'privacy'),
-  'overlay': _Step([['Blocking distracting apps', true], [' requires permission to display over other apps.', false]], 'Display over other apps', 'overlay', '/perm/background', 'This permission shows the Blocked screen on top of a distracting app.', 'dpiit'),
-  'background': _Step([['To keep the ', false], ['focus timer', true], [' running, we need background access.', false]], 'Background permission', 'battery', '/gift', 'Background access stops Android from killing your focus timer.', 'privacy'),
+  'autostart': _Step([['To keep ', false], ['Study Shield running', true], [' in the background, allow auto-start.', false]], 'Auto-start permission', 'oemAutostart', '/perm/background', 'Auto-start lets Study Shield start again after a restart, so your focus timer and blocking keep working.', 'privacy'),
+  'background': _Step([['To keep the ', false], ['focus timer', true], [' running, we need background access.', false]], 'Background permission', 'battery', '/perm/accessibility', 'Background access stops Android from killing your focus timer.', 'privacy'),
+  'accessibility': _Step([['To ', false], ['block distracting apps', true], [', we need accessibility access.', false]], 'Accessibility permission', 'accessibility', '/perm/usage', 'Accessibility lets Study Shield detect a blocked app, Reels/Shorts and protect Settings during Strict mode. It never reads your messages or passwords.', 'privacy'),
+  'usage': _Step([['To ', false], ['find your distracting apps', true], [', we need usage access.', false]], 'Usage permission', 'usage', '/perm/overlay', 'Usage access lets Study Shield see which app is open, so it can block distracting apps and apply daily limits.', 'google'),
+  'overlay': _Step([['Blocking distracting apps', true], [' requires permission to display over other apps.', false]], 'Display over other apps', 'overlay', '/perm/notifylistener', 'This permission shows the Blocked screen on top of a distracting app.', 'dpiit'),
+  'notifylistener': _Step([['To ', false], ['silence distracting notifications', true], [', we need device & app notifications access.', false]], 'Device & app notifications', 'notificationListener', '/gift', 'Device & app notifications access lets Study Shield hide notifications of the apps you block while you study. It only reads which app sent a notification to hide it.', 'privacy'),
 };
 
 class PermStepScreen extends StatefulWidget {
@@ -181,10 +179,12 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
   bool _ok = false, _sideload = false, _opened = false, _guided = false, _went = false;
   Timer? _poll;
   static const _titles = {
+    'autostart': 'Allow auto-start so Study Shield keeps running',
     'usage': 'Allow usage permission to find your phone usage',
     'accessibility': 'Allow accessibility to block distracting apps',
     'overlay': 'Allow display over other apps to show the Blocked screen',
     'background': 'Allow background access to keep your timer running',
+    'notifylistener': 'Allow device & app notifications to silence distracting apps',
   };
 
   @override
@@ -213,6 +213,8 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
 
   /// Back from Android settings: re-check right away. If still not allowed on Accessibility, open the guided fix once.
   Future<void> _onResume() async {
+    // Auto-start cannot be read from Android: once the user has been to its page and comes back, count it as done.
+    if (widget.step == 'autostart' && _opened) await Blocker.setOemAutostartEnabled(true);
     await _check();
     if (!mounted || _ok || !_opened || _guided || widget.step != 'accessibility') return;
     _guided = true;
@@ -245,7 +247,7 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
     context.go(s.next);
   }
 
-  void _safe() => showDialog(context: context, builder: (d) => AlertDialog(backgroundColor: const Color(0xFF1A1B1A), title: const Text('Is it safe?'), content: Text('${s.why}\n\nStudy Lock only uses this to block the apps YOU choose while you study. You can turn it off any time in Android Settings.'), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))]));
+  void _safe() => showDialog(context: context, builder: (d) => AlertDialog(backgroundColor: const Color(0xFF1A1B1A), title: const Text('Is it safe?'), content: Text('${s.why}\n\nStudy Shield only uses this to block the apps YOU choose while you study. You can turn it off any time in Android Settings.'), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))]));
 
   void _sheet() {
     final bullets = ['We never sell data we get from permissions.', s.why, 'We use it only to block distracting apps while you study.'];
@@ -392,10 +394,10 @@ class _Rg extends State<RestrictedGuideScreen> with WidgetsBindingObserver {
   Timer? _poll;
   // text, button label, action ('' = just next)
   static const _steps = [
-    ('Step one. Tap Open Accessibility. Choose Downloaded apps, then tap Study Lock Blocker.', 'Open Accessibility', 'accessibility'),
+    ('Step one. Tap Open Accessibility. Choose Downloaded apps, then tap Study Shield Blocker.', 'Open Accessibility', 'accessibility'),
     ('You will see App was denied access. That is normal. Tap Close, and come back to this screen.', 'I saw the message', ''),
     ('Step two. Tap Open App info. Tap the three dots at the top right, then choose Allow restricted settings.', 'Open App info', 'appInfo'),
-    ('Last step. Open Accessibility again, tap Study Lock Blocker, and turn it on. I will move ahead by myself.', 'Open Accessibility', 'accessibility'),
+    ('Last step. Open Accessibility again, tap Study Shield Blocker, and turn it on. I will move ahead by myself.', 'Open Accessibility', 'accessibility'),
   ];
 
   @override
@@ -424,7 +426,7 @@ class _Rg extends State<RestrictedGuideScreen> with WidgetsBindingObserver {
     if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
     _went = true;
     _poll?.cancel();
-    context.go('/perm/overlay');
+    context.go('/perm/usage');
   }
 
   Future<void> _act() async {
@@ -462,7 +464,7 @@ class PopupGuideScreen extends StatelessWidget {
   const PopupGuideScreen({super.key});
   @override
   Widget build(BuildContext context) {
-    const steps = ['Scroll down and tap on "Apps"', 'Tap on "Special Apps"', 'Tap on "Display pop up while in background"', 'Scroll down and tap on "Study Lock"', 'Turn on the "Display pop-ups" toggle'];
+    const steps = ['Scroll down and tap on "Apps"', 'Tap on "Special Apps"', 'Tap on "Display pop up while in background"', 'Scroll down and tap on "Study Shield"', 'Turn on the "Display pop-ups" toggle'];
     return Scaffold(
       backgroundColor: const Color(0xFF0B0B0C),
       body: SafeArea(child: Column(children: [
@@ -470,7 +472,7 @@ class PopupGuideScreen extends StatelessWidget {
           Row(children: [IconButton(onPressed: () => context.pop(), icon: const Icon(Icons.arrow_back)), const Expanded(child: Text('Display pop-ups while in background', style: TextStyle(fontSize: 17)))]),
           Container(width: 110, height: 110, margin: const EdgeInsets.only(top: 8), padding: const EdgeInsets.all(14), decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF0D2412), border: Border.all(color: const Color(0xFF234D22), width: 3)), child: const Mascot()),
           const SizedBox(height: 8),
-          const Text('Study Lock', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600)),
+          const Text('Study Shield', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600)),
           const Text('53.2.1550', style: TextStyle(fontSize: 13, color: C.muted)),
           const SizedBox(height: 12),
           Container(height: 48, padding: const EdgeInsets.symmetric(horizontal: 16), decoration: BoxDecoration(color: const Color(0xFF1A1A1A), borderRadius: BorderRadius.circular(14)), child: Row(children: [const Expanded(child: Text('Display pop-ups while in background')), Switch(value: false, onChanged: null)])),

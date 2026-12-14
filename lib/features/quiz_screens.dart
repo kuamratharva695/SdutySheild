@@ -9,7 +9,7 @@ import '../core/ui.dart';
 import '../core/widgets.dart';
 
 const _quiz = <Map<String, Object>>[
-  {'key': 'hear', 'q': 'How did you hear about Study Lock?', 'opts': ['Google / Chrome ads', 'YouTube', 'Friends / Family', 'Play Store', 'ChatGPT', 'WhatsApp', 'Instagram / Facebook', 'Reddit']},
+  {'key': 'hear', 'q': 'How did you hear about Study Shield?', 'opts': ['Google / Chrome ads', 'YouTube', 'Friends / Family', 'Play Store', 'ChatGPT', 'WhatsApp', 'Instagram / Facebook', 'Reddit']},
   {'key': 'exam', 'q': 'Are you preparing for any exam?', 'opts': ['Yes', 'No']},
   {'key': 'distraction', 'q': 'Which is your biggest distraction?', 'opts': ['Shorts and reels', 'YouTube videos', 'Texting', 'Mobile games', 'Notifications']},
   {'key': 'screenTime', 'q': 'What is your screen time?', 'opts': ['Under 3 hours', '3–6 hours', '6–9 hours', '9–12 hours', '12+ hours']},

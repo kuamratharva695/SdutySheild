@@ -42,7 +42,7 @@ class _Sl extends ConsumerState<SlideScreen> with SingleTickerProviderStateMixin
     super.dispose();
   }
 
-  void _next() => context.go(widget.index >= 2 ? '/perm/usage' : '/slides/${widget.index + 1}');
+  void _next() => context.go(widget.index >= 2 ? '/perm/autostart' : '/slides/${widget.index + 1}');
 
   Widget _reels() {
     final reels = _flip == 0;
@@ -96,8 +96,8 @@ class _Sl extends ConsumerState<SlideScreen> with SingleTickerProviderStateMixin
   Widget build(BuildContext context) {
     final i = widget.index;
     final titles = [
-      ['Scrolling while studying?', 'Study Lock blocks Shorts & Reels'],
-      ['Notifications distract you.', 'Study Lock blocks them while you study'],
+      ['Scrolling while studying?', 'Study Shield blocks Shorts & Reels'],
+      ['Notifications distract you.', 'Study Shield blocks them while you study'],
       ['Keep track of your goal on', 'your home screen'],
     ];
     return Scaffold(
@@ -110,7 +110,7 @@ class _Sl extends ConsumerState<SlideScreen> with SingleTickerProviderStateMixin
             final goalH = (int.tryParse(('${ref.read(onboardingProvider).valueOrNull?['studyGoal'] ?? '2 hr'}').split(' ').first) ?? 2).clamp(1, 12);
             await Blocker.updateWidget(0, goalH * 3600);
             final ok = await Blocker.addWidget();
-            if (!ok && context.mounted) toast(context, 'Long-press your home screen, tap Widgets and pick Study Lock');
+            if (!ok && context.mounted) toast(context, 'Long-press your home screen, tap Widgets and pick Study Shield');
             _next();
           }, kind: 1),
           TextButton(onPressed: _next, child: const Text('Skip', style: TextStyle(color: C.muted, fontSize: 17))),

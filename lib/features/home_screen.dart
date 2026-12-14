@@ -57,7 +57,7 @@ class _Hm extends ConsumerState<HomeScreen> {
 
   Future<void> _checkPermissions() async {
     var missing = 0;
-    for (final type in const ['accessibility', 'overlay', 'usage', 'battery']) {
+    for (final type in const ['accessibility', 'overlay', 'usage', 'battery', 'notificationListener']) {
       if (!await Blocker.checkPermission(type)) missing++;
     }
     if (mounted && missing != _missingPermissions) setState(() => _missingPermissions = missing);
@@ -119,7 +119,7 @@ class _Hm extends ConsumerState<HomeScreen> {
               ListTile(leading: const Icon(Icons.language), title: const Text('Internet Protection'), onTap: () { Navigator.pop(c); context.push('/websites'); }),
               ListTile(leading: const Icon(Icons.schedule), title: const Text('Study Schedule'), onTap: () { Navigator.pop(c); context.push('/schedule'); }),
             ])), icon: const Icon(Icons.menu, size: 28)),
-            const Expanded(child: Center(child: Text('Study Lock', style: TextStyle(color: C.green, fontWeight: FontWeight.w700, fontSize: 17)))),
+            const Expanded(child: Center(child: Text('Study Shield', style: TextStyle(color: C.green, fontWeight: FontWeight.w700, fontSize: 17)))),
             IconButton(tooltip: 'Change timer style', onPressed: () => setTimerStyle(ref, style == 'flip' ? 'digital' : 'flip'), icon: Icon(style == 'flip' ? Icons.timer_outlined : Icons.flip, size: 26)),
           ]),
           if (_missingPermissions > 0)
@@ -201,7 +201,7 @@ class _StrictCard extends StatelessWidget {
           const GoldLock(size: 40), const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Strict mode', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-            Text(on ? 'ON until the timer ends. Study Lock cannot be uninstalled.' : 'Lock Settings and uninstall until the timer ends', style: const TextStyle(color: C.muted, fontSize: 12.5, height: 1.25)),
+            Text(on ? 'ON until the timer ends. Uninstalling Study Shield is blocked.' : 'Block uninstalling Study Shield until the timer ends', style: const TextStyle(color: C.muted, fontSize: 12.5, height: 1.25)),
           ])),
           Switch(value: on, onChanged: on || paused ? null : onChanged),
         ]),

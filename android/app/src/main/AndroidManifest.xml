@@ -16,7 +16,7 @@
 
     <application
         android:name="${applicationName}"
-        android:label="Study Lock"
+        android:label="@string/app_name"
         android:icon="@mipmap/launcher_icon"
         android:usesCleartextTraffic="false">
 
@@ -46,7 +46,7 @@
         <service
             android:name=".StudyShieldAccessibilityService"
             android:exported="true"
-            android:label="Study Lock Blocker"
+            android:label="Study Shield Blocker"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -57,7 +57,7 @@
         <service
             android:name=".StudyShieldNotificationListener"
             android:exported="true"
-            android:label="Study Lock Notifications"
+            android:label="Study Shield Notifications"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -72,16 +72,6 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-initiated focus session enforcement, app distraction blocking, and study timer persistence" />
         </service>
-
-        <receiver
-            android:name=".StudyShieldDeviceAdmin"
-            android:exported="true"
-            android:permission="android.permission.BIND_DEVICE_ADMIN">
-            <meta-data android:name="android.app.device_admin" android:resource="@xml/device_admin" />
-            <intent-filter>
-                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
-            </intent-filter>
-        </receiver>
 
         <receiver
             android:name=".StudyLockWidget"

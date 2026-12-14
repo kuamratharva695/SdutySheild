@@ -128,6 +128,23 @@ class _St extends ConsumerState<SettingsScreen> {
         ]),
       );
 
+  /// Log out. Asks if the user wants to continue with another Gmail / create a new account.
+  Future<void> _logout() async {
+    final choice = await showDialog<String>(context: context, builder: (d) => AlertDialog(
+      backgroundColor: const Color(0xFF1A1B1A),
+      title: const Text('Log out'),
+      content: const Text('Do you want to sign in with another Gmail, or create a new account?'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(d, 'out'), child: const Text('Just log out', style: TextStyle(color: C.muted))),
+        TextButton(onPressed: () => Navigator.pop(d, 'new'), child: const Text('New Gmail / account')),
+      ],
+    ));
+    if (choice == null || !mounted) return;
+    await ref.read(authProvider.notifier).logout(anotherGmail: choice == 'new');
+    if (mounted) context.go('/radar');
+  }
+
   Future<void> _pickStyle() async {
     final v = await showModalBottomSheet<String>(context: context, backgroundColor: C.sheet, builder: (c) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
       const SizedBox(height: 12),
@@ -152,7 +169,7 @@ class _St extends ConsumerState<SettingsScreen> {
     return Scaffold(
       body: Stack(children: [
         AppBg(child: _s == null ? AsyncView(value: st, onRetry: () => ref.invalidate(settingsProvider), builder: (_) => const SizedBox()) : ListView(padding: EdgeInsets.fromLTRB(20, 10, 20, 130 + MediaQuery.of(context).padding.bottom), children: [
-          Row(children: [const MascotAvatar(size: 44), const SizedBox(width: 10), const Text('Study Lock', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)), const Spacer(), const Text('Settings', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800))]),
+          Row(children: [const MascotAvatar(size: 44), const SizedBox(width: 10), const Text('Study Shield', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)), const Spacer(), const Text('Settings', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800))]),
           const SizedBox(height: 14),
           _card(child: Row(children: [
             const MascotAvatar(size: 64), const SizedBox(width: 14),
@@ -192,13 +209,13 @@ class _St extends ConsumerState<SettingsScreen> {
           _card(onTap: () => context.push('/apps'), child: Row(children: [const Icon(Icons.apps, size: 40, color: C.muted), const SizedBox(width: 14), Expanded(child: Text('Select Apps to Block  (${apps.where((a) => a['limitOnly'] != true).length})', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))), const Icon(Icons.chevron_right)])),
 
           _title('Strict mode protections'),
-          _card(child: const Row(children: [Icon(Icons.lock_clock, color: Color(0xFFFF6B6B)), SizedBox(width: 12), Expanded(child: Text('While a timer is running with Strict mode ON, Study Lock cannot be uninstalled and Settings are locked. When the timer ends, everything unlocks by itself.', style: TextStyle(color: C.muted, fontSize: 13.5, height: 1.3)))])),
+          _card(child: const Row(children: [Icon(Icons.lock_clock, color: Color(0xFFFF6B6B)), SizedBox(width: 12), Expanded(child: Text('While a timer is running with Strict mode ON, uninstalling Study Shield, force stop, clear data and turning off its Accessibility are blocked. Other apps and Settings work normally. When the timer ends, everything unlocks by itself.', style: TextStyle(color: C.muted, fontSize: 13.5, height: 1.3)))])),
           _switchCard('blockSplitScreen', 'Block split screen', 'Cannot use blocked apps in split screen'),
           _switchCard('blockFloatingWindow', 'Block floating window', 'Cannot use blocked apps in floating window'),
 
           _title('Study'),
           _card(onTap: () => context.push('/schedule'), child: Row(children: [const Icon(Icons.calendar_month, size: 34, color: C.muted), const SizedBox(width: 14), const Expanded(child: Text('Schedule', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600))), const Icon(Icons.chevron_right)])),
-          _switchCard('strictLock', 'Strict mode', 'Start the timer first. Then turn this on to lock Settings and uninstall until the timer ends.', gold: true, lockedRow: locked),
+          _switchCard('strictLock', 'Strict mode', 'Start the timer first. Then turn this on to block uninstalling Study Shield until the timer ends.', gold: true, lockedRow: locked),
           _card(onTap: _pickStyle, child: Row(children: [const Icon(Icons.timer_outlined, size: 34, color: C.muted), const SizedBox(width: 14), Expanded(child: Text('Timer style: ${ref.watch(timerStyleProvider) == 'flip' ? 'Flip clock' : 'Digital timer'}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))), const Icon(Icons.chevron_right, color: C.muted)])),
           _switchCard('blockApps', 'Block Apps', 'Select apps to block during study'),
           _switchCard('blockNotifications', 'Block Notifications', 'Silence notifications while studying'),
@@ -207,7 +224,7 @@ class _St extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 6),
           BigButton(_busy ? 'Saving...' : 'Save Settings', _busy ? null : _save),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            TextButton(onPressed: locked ? null : () async { await ref.read(authProvider.notifier).logout(); if (context.mounted) context.go('/radar'); }, child: const Text('Log out', style: TextStyle(color: C.muted))),
+            TextButton(onPressed: locked ? null : _logout, child: const Text('Log out', style: TextStyle(color: C.muted))),
             TextButton(onPressed: locked ? null : () async {
               final ok = await showDialog<bool>(context: context, builder: (d) => AlertDialog(title: const Text('Delete account'), content: const Text('This permanently deletes your account and all data.'), actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')), TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Delete', style: TextStyle(color: Colors.redAccent)))])) ?? false;
               if (ok && context.mounted) await guard(context, () async { await ref.read(authProvider.notifier).deleteAccount(); if (context.mounted) context.go('/radar'); });

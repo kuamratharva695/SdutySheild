@@ -81,7 +81,7 @@ class _Ap extends ConsumerState<AppsScreen> {
       margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
       child: Row(children: [
-        info != null ? appIcon(info) : CircleAvatar(backgroundColor: const Color(0xFF2A2C2B), child: Text(name[0], style: const TextStyle(color: C.green, fontWeight: FontWeight.w800))),
+        BrandIcon(pkg, size: 42),
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(name, style: const TextStyle(fontWeight: FontWeight.w700)), Text(on && lim > 0 ? 'Limit: $lim min/day' : pkg, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: C.muted))])),
         if (on) IconButton(tooltip: 'Daily limit', icon: const Icon(Icons.timer_outlined), onPressed: () => _limit(pkg, name, lim)),

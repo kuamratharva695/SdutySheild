@@ -3,7 +3,7 @@
 Format: PNG, square 256x256 (512x512 is fine), transparent background, exact file names below (lowercase).
 If a file is missing the app still works: it shows the logo from the phone's installed app, then a simple icon.
 
-Used on Quiz ("How did you hear about Study Lock?"), Radar intro and the login button:
+Used on Quiz ("How did you hear about Study Shield?"), Radar intro and the login button:
 
 | File name            | Logo                    | Where                         |
 |----------------------|-------------------------|-------------------------------|
@@ -18,6 +18,7 @@ Used on Quiz ("How did you hear about Study Lock?"), Radar intro and the login b
 | brand_snapchat.png   | Snapchat                | Radar                         |
 | brand_x.png          | X (Twitter)             | Radar                         |
 | brand_chrome.png     | Chrome (optional)       | spare                         |
+| brand_moj.png        | Moj (optional)          | Block Apps list               |
 
 "Friends / Family" uses a built-in icon (no PNG needed).
 The Block Apps lists (on/off switches) always use the REAL icons of apps installed on the phone: nothing to add.

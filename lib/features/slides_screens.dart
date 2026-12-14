@@ -60,7 +60,7 @@ class _Sl extends ConsumerState<SlideScreen> with SingleTickerProviderStateMixin
 
   Widget _notifs() => AnimatedBuilder(animation: _c, builder: (_, __) {
         final t = _c.value;
-        const items = [(Color(0xFF25D366), 'Group chat', '24 new messages. You are missing out!'), (Color(0xFFE1306C), 'Social app', 'Someone liked your story'), (Color(0xFFFF0000), 'Video app', 'A new video just dropped. Watch now.'), (Color(0xFFFFD500), 'Snap app', 'Sofia sent you a snap')];
+        const items = [('com.whatsapp', 'WhatsApp', '24 new messages. You are missing out!'), ('com.instagram.android', 'Instagram', 'Someone liked your story'), ('com.google.android.youtube', 'YouTube', 'A new video just dropped. Watch now.'), ('com.snapchat.android', 'Snapchat', 'Sofia sent you a snap')];
         final listOp = (1 - _iv(t, .36, .5));
         final pillOp = _iv(t, .32, .4) * (1 - _iv(t, .58, .64));
         final endOp = _iv(t, .62, .74);
@@ -68,7 +68,7 @@ class _Sl extends ConsumerState<SlideScreen> with SingleTickerProviderStateMixin
           Opacity(opacity: listOp, child: Padding(padding: const EdgeInsets.fromLTRB(14, 28, 14, 0), child: Column(children: [
             const Text('9:41', style: TextStyle(fontSize: 46, fontWeight: FontWeight.w300)),
             const SizedBox(height: 14),
-            for (var i = 0; i < items.length; i++) Opacity(opacity: _iv(t, .02 + i * .06, .1 + i * .06), child: Transform.translate(offset: Offset(0, 16 * (1 - _iv(t, .02 + i * .06, .1 + i * .06))), child: Container(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: const Color(0xFF242624), borderRadius: BorderRadius.circular(14)), child: Row(children: [CircleAvatar(radius: 12, backgroundColor: items[i].$1), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(items[i].$2, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)), Text(items[i].$3, style: const TextStyle(fontSize: 10, color: C.muted))]))])))),
+            for (var i = 0; i < items.length; i++) Opacity(opacity: _iv(t, .02 + i * .06, .1 + i * .06), child: Transform.translate(offset: Offset(0, 16 * (1 - _iv(t, .02 + i * .06, .1 + i * .06))), child: Container(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: const Color(0xFF242624), borderRadius: BorderRadius.circular(14)), child: Row(children: [BrandIcon(items[i].$1, size: 26, bundled: true), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(items[i].$2, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)), Text(items[i].$3, style: const TextStyle(fontSize: 10, color: C.muted))]))])))),
           ]))),
           Opacity(opacity: pillOp, child: Center(child: Container(width: 190, height: 48, padding: const EdgeInsets.all(5), decoration: BoxDecoration(color: Color.lerp(const Color(0xFF2B2D2B), const Color(0xFFB6FF8F), _iv(t, .4, .52)), borderRadius: BorderRadius.circular(24)), child: Stack(children: [
             Center(child: Text(_iv(t, .5, .54) > .5 ? 'Notifications blocked' : 'Block notifications', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: _iv(t, .5, .54) > .5 ? C.ink : Colors.white))),
@@ -107,6 +107,8 @@ class _Sl extends ConsumerState<SlideScreen> with SingleTickerProviderStateMixin
         Expanded(child: Center(child: FittedBox(child: i == 0 ? _reels() : i == 1 ? _notifs() : _widget()))),
         if (i == 2) ...[
           BigButton('Add widget', () async {
+            final goalH = (int.tryParse(('${ref.read(onboardingProvider).valueOrNull?['studyGoal'] ?? '2 hr'}').split(' ').first) ?? 2).clamp(1, 12);
+            await Blocker.updateWidget(0, goalH * 3600);
             final ok = await Blocker.addWidget();
             if (!ok && context.mounted) toast(context, 'Long-press your home screen, tap Widgets and pick Study Lock');
             _next();

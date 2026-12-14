@@ -21,16 +21,16 @@ Future<void> main() async {
   await NotificationService.init();
   await PushService.init();
   await Voice.init(prefs);
-  runApp(ProviderScope(overrides: [prefsProvider.overrideWithValue(prefs)], child: const StudyLockApp()));
+  runApp(ProviderScope(overrides: [prefsProvider.overrideWithValue(prefs)], child: const StudyShieldApp()));
 }
 
-class StudyLockApp extends ConsumerStatefulWidget {
-  const StudyLockApp({super.key});
+class StudyShieldApp extends ConsumerStatefulWidget {
+  const StudyShieldApp({super.key});
   @override
-  ConsumerState<StudyLockApp> createState() => _S();
+  ConsumerState<StudyShieldApp> createState() => _S();
 }
 
-class _S extends ConsumerState<StudyLockApp> with WidgetsBindingObserver {
+class _S extends ConsumerState<StudyShieldApp> with WidgetsBindingObserver {
   Timer? _blockedRetry;
   int _blockedBackoffSeconds = 30;
 
@@ -78,5 +78,5 @@ class _S extends ConsumerState<StudyLockApp> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp.router(title: 'Study Lock', debugShowCheckedModeBanner: false, theme: AppTheme.dark(), routerConfig: ref.watch(routerProvider));
+  Widget build(BuildContext context) => MaterialApp.router(title: 'Study Shield', debugShowCheckedModeBanner: false, theme: AppTheme.dark(), routerConfig: ref.watch(routerProvider));
 }

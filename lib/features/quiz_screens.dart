@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../core/duration_picker.dart';
+import '../core/flip_clock.dart';
 import '../core/providers.dart';
 import '../core/theme/app_theme.dart';
 import '../core/ui.dart';
@@ -38,11 +40,13 @@ class _Qz extends ConsumerState<QuizScreen> {
     Object value = label;
     if (key == 'studyTime') {
       if (label == 'Custom Time') {
-        final c = TextEditingController(text: '45');
-        final v = await showDialog<int>(context: context, builder: (d) => AlertDialog(title: const Text('Study minutes'), content: TextField(controller: c, keyboardType: TextInputType.number, autofocus: true), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), TextButton(onPressed: () => Navigator.pop(d, int.tryParse(c.text)), child: const Text('OK'))]));
-        if (v == null || v < 5 || v > 360) return toast(context, 'Enter 5 to 360 minutes');
+        final sec = await showDurationPicker(context, initialSec: 2700);
+        if (sec == null) return;
+        await ref.read(prefsProvider).setInt('studySeconds', sec);
+        final v = (sec / 60).ceil();
         value = v;
       } else {
+        await ref.read(prefsProvider).remove('studySeconds');
         value = _mins[label]!;
       }
     }
@@ -53,7 +57,7 @@ class _Qz extends ConsumerState<QuizScreen> {
       if (!mounted) return;
       if (last) {
         ref.invalidate(onboardingProvider);
-        context.go('/slides/0');
+        context.go('/timerstyle');
       } else {
         context.go('/quiz/${widget.index + 1}');
       }
@@ -118,4 +122,51 @@ class _ChatGpt extends StatelessWidget {
         if (m.isNotEmpty && m.first.icon != null) return ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.memory(m.first.icon!, width: 38, height: 38));
         return Container(width: 38, height: 38, decoration: BoxDecoration(color: const Color(0xFF10A37F), borderRadius: BorderRadius.circular(9)), child: const Icon(Icons.bubble_chart, color: Colors.white, size: 24));
       });
+}
+
+/// "Which timer do you like?"  Digital timer or Flip clock. Can be changed later in Settings.
+class TimerStyleScreen extends ConsumerStatefulWidget {
+  const TimerStyleScreen({super.key});
+  @override
+  ConsumerState<TimerStyleScreen> createState() => _TsScreen();
+}
+
+class _TsScreen extends ConsumerState<TimerStyleScreen> {
+  String _sel = 'digital';
+
+  Widget _card(String id, String title, Widget preview) => InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: () => setState(() => _sel = id),
+        child: Container(
+          width: double.infinity, padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: _sel == id ? const Color(0xFF1B2616) : C.card, borderRadius: BorderRadius.circular(22), border: Border.all(color: _sel == id ? C.green : Colors.transparent, width: 1.6)),
+          child: Column(children: [
+            SizedBox(height: 84, child: Center(child: preview)),
+            const SizedBox(height: 10),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              const SizedBox(width: 8),
+              Icon(_sel == id ? Icons.check_circle : Icons.circle_outlined, color: _sel == id ? C.green : C.muted, size: 22),
+            ]),
+          ]),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: AppBg(plain: true, child: Padding(padding: const EdgeInsets.fromLTRB(20, 20, 20, 24), child: Column(children: [
+          Row(children: [const MascotAvatar(size: 64), const SizedBox(width: 10), const Expanded(child: Bubble([['Which ', false], ['timer', true], [' do you like?', false]], fs: 18))]),
+          const SizedBox(height: 22),
+          _card('digital', 'Digital timer', const Text('25:00', style: TextStyle(fontSize: 52, fontWeight: FontWeight.w300, letterSpacing: 2))),
+          const SizedBox(height: 12),
+          _card('flip', 'Flip clock', const SizedBox(width: 180, child: FlipClock(seconds: 1500))),
+          const SizedBox(height: 10),
+          const Text('You can change this any time in Settings.', style: TextStyle(color: C.muted, fontSize: 13)),
+          const Spacer(),
+          BigButton('Continue', () {
+            setTimerStyle(ref, _sel);
+            context.go('/slides/0');
+          }, kind: 1),
+        ]))),
+      );
 }

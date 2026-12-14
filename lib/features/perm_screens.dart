@@ -140,11 +140,6 @@ class _PermissionWizardScreenState extends State<PermissionWizardScreen>
             trailing: const Text('Optional'),
             onTap: () => Blocker.openPermission('notificationListener'),
           ),
-          ListTile(
-            title: const Text('Device Admin'),
-            trailing: const Text('Strict Lock'),
-            onTap: () => Blocker.openPermission('deviceAdmin'),
-          ),
         ],
       ),
     ),
@@ -290,8 +285,12 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
         Row(children: [const MascotAvatar(size: 64), const SizedBox(width: 10), Expanded(child: Bubble(s.bubble, fs: 17))]),
         const SizedBox(height: 26),
         Container(padding: const EdgeInsets.fromLTRB(20, 10, 12, 10), decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(20)), child: Row(children: [
-          Expanded(child: Text(s.row, style: const TextStyle(fontSize: 16))),
-          FilledButton(onPressed: _ok ? null : _sheet, style: FilledButton.styleFrom(minimumSize: const Size(96, 44), backgroundColor: const Color(0xFFF6FFF0), foregroundColor: C.ink, disabledBackgroundColor: C.ok, disabledForegroundColor: C.ink), child: Text(_ok ? 'Allowed ✓' : 'Allow', style: const TextStyle(fontWeight: FontWeight.w700))),
+          Expanded(child: Padding(padding: const EdgeInsets.only(right: 12), child: Text(s.row, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, height: 1.25)))),
+          ConstrainedBox(constraints: const BoxConstraints(minWidth: 108), child: FilledButton(
+            onPressed: _ok ? null : _sheet,
+            style: FilledButton.styleFrom(minimumSize: const Size(108, 46), padding: const EdgeInsets.symmetric(horizontal: 18), tapTargetSize: MaterialTapTargetSize.shrinkWrap, backgroundColor: const Color(0xFFF6FFF0), foregroundColor: C.ink, disabledBackgroundColor: C.ok, disabledForegroundColor: C.ink),
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(_ok ? 'Allowed ✓' : 'Allow', maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+          )),
         ])),
         if (_ok) Padding(padding: const EdgeInsets.only(top: 14), child: BigButton('Continue →', _continue, kind: 1)),
         if (restricted && _sideload && !_ok) Container(

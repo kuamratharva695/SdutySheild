@@ -111,6 +111,16 @@ class MainActivity : FlutterActivity() {
                     }
                     "peekBlockedLog" -> result.success(Store.peekBlocked(this, (call.argument<Number>("limit") ?: 100).toInt()))
                     "ackBlockedLog" -> result.success(Store.ackBlocked(this, call.argument<List<String>>("ids") ?: emptyList()))
+                    "updateWidget" -> {
+                        StudyLockWidget.save(this, (call.argument<Number>("today") ?: 0).toLong(), (call.argument<Number>("goal") ?: 7200).toLong())
+                        result.success(true)
+                    }
+                    "addWidget" -> {
+                        val wm = android.appwidget.AppWidgetManager.getInstance(this)
+                        val ok = Build.VERSION.SDK_INT >= 26 && wm.isRequestPinAppWidgetSupported &&
+                            wm.requestPinAppWidget(ComponentName(this, StudyLockWidget::class.java), null, null)
+                        result.success(ok)
+                    }
                     "getLaunchRoute" -> { result.success(pendingRoute); pendingRoute = null }
                     else -> result.notImplemented()
                 }

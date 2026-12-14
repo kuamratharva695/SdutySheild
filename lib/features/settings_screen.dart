@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../core/duration_picker.dart';
 import '../core/providers.dart';
 import '../core/theme/app_theme.dart';
 import '../core/ui.dart';
@@ -30,27 +31,16 @@ class _St extends ConsumerState<SettingsScreen> {
   bool _busy = false;
 
   Future<void> _toggle(String k, bool v) async {
-    if (v && k == 'strictLock') {
-      if (!await Blocker.checkPermission('accessibility')) {
-        if (!mounted) return;
-        toast(context, 'Strict Lock needs Accessibility first');
-        context.push('/perm/accessibility');
-        return;
-      }
-      if (!await Blocker.checkPermission('deviceAdmin')) {
-        if (!mounted) return;
-        toast(context, 'Activate Device Admin so Strict Lock cannot be bypassed by uninstalling, then switch it on again');
-        await Blocker.openPermission('deviceAdmin');
-        return;
-      }
+    if (k == 'strictLock') {
+      // Strict mode only works while a timer is running (and it turns itself off when the timer ends).
+      if (!v) return toast(context, 'Strict mode stays on until the timer ends.');
+      final err = await ref.read(timerProvider.notifier).enableStrict();
+      if (mounted && err != null) toast(context, err);
+      return;
     }
     if (v && k == 'blockNotifications' && !await Blocker.checkPermission('notificationListener')) {
       toast(context, 'Allow Notification Access, then come back');
       await Blocker.openPermission('notificationListener');
-    }
-    if (v && k == 'uninstallProtection' && !await Blocker.checkPermission('deviceAdmin')) {
-      toast(context, 'Activate Device Admin to protect from uninstall');
-      await Blocker.openPermission('deviceAdmin');
     }
     setState(() => _s![k] = v);
   }
@@ -134,9 +124,20 @@ class _St extends ConsumerState<SettingsScreen> {
         color: danger ? const Color(0xFF2A1111) : null, border: danger ? Colors.redAccent.withOpacity(.5) : null,
         child: Row(children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: danger ? const Color(0xFFFF6B6B) : Colors.white)), const SizedBox(height: 2), Text(sub, style: const TextStyle(fontSize: 13, color: C.muted))])),
-          Switch(value: _s![k] == true, activeColor: gold ? C.gold : C.ok, onChanged: lockedRow ? null : (v) => _toggle(k, v)),
+          Switch(value: k == 'strictLock' ? ref.watch(timerProvider).strict : _s![k] == true, activeColor: gold ? C.gold : C.ok, onChanged: (lockedRow && k != 'strictLock') ? null : (v) => _toggle(k, v)),
         ]),
       );
+
+  Future<void> _pickStyle() async {
+    final v = await showModalBottomSheet<String>(context: context, backgroundColor: C.sheet, builder: (c) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      const SizedBox(height: 12),
+      const Text('Timer style', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+      ListTile(leading: const Icon(Icons.timer_outlined), title: const Text('Digital timer'), trailing: ref.read(timerStyleProvider) == 'digital' ? const Icon(Icons.check, color: C.green) : null, onTap: () => Navigator.pop(c, 'digital')),
+      ListTile(leading: const Icon(Icons.flip), title: const Text('Flip clock'), trailing: ref.read(timerStyleProvider) == 'flip' ? const Icon(Icons.check, color: C.green) : null, onTap: () => Navigator.pop(c, 'flip')),
+      const SizedBox(height: 8),
+    ])));
+    if (v != null) setTimerStyle(ref, v);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -191,13 +192,14 @@ class _St extends ConsumerState<SettingsScreen> {
           _card(onTap: () => context.push('/apps'), child: Row(children: [const Icon(Icons.apps, size: 40, color: C.muted), const SizedBox(width: 14), Expanded(child: Text('Select Apps to Block  (${apps.where((a) => a['limitOnly'] != true).length})', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))), const Icon(Icons.chevron_right)])),
 
           _title('Strict mode protections'),
-          _switchCard('uninstallProtection', 'Block Study Lock app uninstall', 'Cannot uninstall or log out of the Study Lock app', danger: true, lockedRow: locked),
+          _card(child: const Row(children: [Icon(Icons.lock_clock, color: Color(0xFFFF6B6B)), SizedBox(width: 12), Expanded(child: Text('While a timer is running with Strict mode ON, Study Lock cannot be uninstalled and Settings are locked. When the timer ends, everything unlocks by itself.', style: TextStyle(color: C.muted, fontSize: 13.5, height: 1.3)))])),
           _switchCard('blockSplitScreen', 'Block split screen', 'Cannot use blocked apps in split screen'),
           _switchCard('blockFloatingWindow', 'Block floating window', 'Cannot use blocked apps in floating window'),
 
           _title('Study'),
           _card(onTap: () => context.push('/schedule'), child: Row(children: [const Icon(Icons.calendar_month, size: 34, color: C.muted), const SizedBox(width: 14), const Expanded(child: Text('Schedule', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600))), const Icon(Icons.chevron_right)])),
-          _switchCard('strictLock', 'Strict Lock', 'Block all distracting apps forcefully', gold: true, lockedRow: locked),
+          _switchCard('strictLock', 'Strict mode', 'Start the timer first. Then turn this on to lock Settings and uninstall until the timer ends.', gold: true, lockedRow: locked),
+          _card(onTap: _pickStyle, child: Row(children: [const Icon(Icons.timer_outlined, size: 34, color: C.muted), const SizedBox(width: 14), Expanded(child: Text('Timer style: ${ref.watch(timerStyleProvider) == 'flip' ? 'Flip clock' : 'Digital timer'}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))), const Icon(Icons.chevron_right, color: C.muted)])),
           _switchCard('blockApps', 'Block Apps', 'Select apps to block during study'),
           _switchCard('blockNotifications', 'Block Notifications', 'Silence notifications while studying'),
           _switchCard('internetProtection', 'Internet Protection', 'Block unsafe websites & content'),

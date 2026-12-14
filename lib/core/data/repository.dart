@@ -80,8 +80,8 @@ class Repository {
   }
 
   // ---------- Focus ----------
-  Future<String> startFocus({required String mode, required int duration, required bool strictLock, required List<String> blockedApps}) async {
-    final r = _m(await api.post(Endpoints.focusStart, {'mode': mode, 'duration': duration, 'strictLock': strictLock, 'blockedApps': blockedApps}));
+  Future<String> startFocus({required String mode, required int duration, int? durationSeconds, required bool strictLock, required List<String> blockedApps}) async {
+    final r = _m(await api.post(Endpoints.focusStart, {'mode': mode, 'duration': duration, if (durationSeconds != null && durationSeconds < 3600) 'durationSeconds': durationSeconds, 'strictLock': strictLock, 'blockedApps': blockedApps}));
     final id = r['sessionId'].toString();
     await db.upsert('FocusSession', {
       'id': id, 'mode': mode, 'duration': duration, 'strictLock': strictLock, 'focusSeconds': 0, 'emergencyUnlock': false,

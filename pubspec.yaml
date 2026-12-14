@@ -1,7 +1,7 @@
 name: studyshield
 description: Study Shield - Study Focus & App Blocker
 publish_to: none
-version: 1.0.0+1
+version: 1.0.2+3
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -62,4 +62,5 @@ flutter:
     - assets/images/brand_snapchat.png
     - assets/images/brand_reddit.png
     - assets/images/brand_whatsapp.png
+    - assets/images/brand_moj.png
     

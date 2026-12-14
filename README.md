@@ -1,9 +1,9 @@
-# Study Lock - Flutter Android App (Frontend)
+# Study Shield - Flutter Android App (Frontend)
 
-App name: **Study Lock**. Android applicationId stays `com.studyshield.app` (changing it needs moving the Kotlin files).
+App name: **Study Shield**. Android applicationId stays `com.studyshield.app` (changing it needs moving the Kotlin files).
 
 ## Screen flow
-Splash -> Radar (animated, real app icons) -> "Welcome to Study Lock!" bottom sheet (Google / Skip & continue / email) -> "Checking for previous data..." -> Coach ->
+Splash -> Radar (animated, real app icons) -> "Welcome to Study Shield!" bottom sheet (Google / Skip & continue / email) -> "Checking for previous data..." -> Coach ->
 9 quiz questions -> 3 animated intro slides (Shorts & Reels, Notifications, Home-screen widget) -> permissions (usage, accessibility, display over other apps + popup guide,
 background; each opens an explanation sheet and the app auto-detects the grant and moves on) -> Gift Box -> PRO Rs.1 -> Home.
 Only 3 tabs: **Home** (timer), **Achievement** (profile, PRO card, streak, milestones), **Setting** (App Limits, Block Shorts, Websites, Apps to Block,
@@ -33,7 +33,7 @@ Milestone card opens after a completed session. "<App> is blocked during focus" 
 `flutter build apk --release` (signed with the debug key; add your own keystore before Play Store).
 
 ## Native (Kotlin) parts
-Accessibility service (blocks apps / Shorts / websites / Settings during Strict Lock, shows the Study Lock overlay with "Stay in Focus"),
+Accessibility service (blocks apps / Shorts / websites / Settings during Strict Lock, shows the Study Shield overlay with "Stay in Focus"),
 Notification listener, Device Admin (uninstall protection), Boot receiver, Foreground service.
 Blocked events are queued on the phone and uploaded to `POST /blocked-log` when the app opens.
 

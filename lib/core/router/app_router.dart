@@ -24,6 +24,7 @@ final routerProvider = Provider<GoRouter>((ref) => GoRouter(
         GoRoute(path: '/email', builder: (_, __) => const EmailAuthScreen()),
         GoRoute(path: '/radar', builder: (_, __) => const RadarScreen()),
         GoRoute(path: '/quiz/:i', builder: (_, s) => QuizScreen(key: ValueKey('quiz_${s.pathParameters['i']}'), index: int.tryParse(s.pathParameters['i'] ?? '0') ?? 0)),
+        GoRoute(path: '/timerstyle', builder: (_, __) => const TimerStyleScreen()),
         GoRoute(path: '/perm/fix', builder: (_, __) => const RestrictedGuideScreen()),
         GoRoute(path: '/permissions', builder: (_, __) => const PermissionWizardScreen()),
         GoRoute(path: '/perm/guide', builder: (_, __) => const PopupGuideScreen()),

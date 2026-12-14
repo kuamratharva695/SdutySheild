@@ -61,6 +61,7 @@ class BrandIcon extends ConsumerWidget {
     'com.android.vending': 'brand_playstore', 'com.openai.chatgpt': 'brand_chatgpt', 'com.whatsapp': 'brand_whatsapp',
     'com.instagram.android': 'brand_instagram', 'com.facebook.katana': 'brand_facebook', 'com.reddit.frontpage': 'brand_reddit',
     'com.snapchat.android': 'brand_snapchat', 'com.twitter.android': 'brand_x',
+    'in.mohalla.video': 'brand_moj', 'com.moj.video': 'brand_moj',
   };
   // package -> (logo glyph, background, glyph colour)
   static const _fb = {
@@ -88,6 +89,14 @@ class BrandIcon extends ConsumerWidget {
     final apps = ref.watch(installedAppsProvider).valueOrNull ?? [];
     final m = apps.where((a) => a.pkg == pkg);
     if (m.isNotEmpty && m.first.icon != null) return ClipRRect(borderRadius: BorderRadius.circular(size * .24), child: Image.memory(m.first.icon!, width: size, height: size, gaplessPlayback: true));
+    final asset = assetFor[this.pkg];
+    if (asset != null) {
+      return Image.asset('assets/images/$asset.png', width: size, height: size, fit: BoxFit.contain, errorBuilder: (_, __, ___) => _glyph(pkg));
+    }
+    return _glyph(pkg);
+  }
+
+  Widget _glyph(String pkg) {
     final f = _fb[pkg];
     if (f == null) {
       return Container(width: size, height: size, alignment: Alignment.center, decoration: BoxDecoration(color: const Color(0xFF2A2C2B), borderRadius: BorderRadius.circular(size * .24)), child: Text(pkg.isEmpty ? '?' : pkg.split('.').last[0].toUpperCase(), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * .45)));

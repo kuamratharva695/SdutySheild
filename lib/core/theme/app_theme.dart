@@ -5,10 +5,12 @@ class C {
   static const green = Color(0xFF7ED957);
   static const gold = Color(0xFFFFD700); // Strict Lock, PRO Rs.1, trophy, stars
   static const card = Color(0xFF1C1C1E);
+  static const sheet = Color(0xFF252528);
   static const bg = Color(0xFF0B0B0C);
   static const muted = Color(0xFF9B9B9F);
   static const ink = Color(0xFF06210A);
   static const ok = Color(0xFF7ED957);
+  static const danger = Color(0xFFFF6B6B);
 }
 
 class AppTheme {

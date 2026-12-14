@@ -56,11 +56,15 @@ class BlockOverlayActivity : Activity() {
             text = "Back to Study"
             setTextColor(0xFF06210A.toInt())
             setOnClickListener {
-                val study = Intent(this@BlockOverlayActivity, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    putExtra("route", "/home")
+                if (Store.focusOn(this@BlockOverlayActivity) && Store.strict(this@BlockOverlayActivity)) {
+                    // Strict mode: never lead the user into our own app/settings, just go to the home screen.
+                    startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } else {
+                    startActivity(Intent(this@BlockOverlayActivity, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        putExtra("route", "/home")
+                    })
                 }
-                startActivity(study)
                 finish()
             }
         })

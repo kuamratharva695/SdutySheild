@@ -11,22 +11,23 @@ enum FocusMode { pomodoro, stopwatch, timer }
 
 class TimerState {
   final FocusMode mode;
-  final int minutes;
   final bool strict, running, paused, onBreak, loading;
+  final int durationSec; // planned length in seconds (minimum 10)
   final int seconds; // countdown remaining, or stopwatch elapsed
   final int breakSeconds;
   final String? sessionId;
   final String? music;
   const TimerState({
-    this.mode = FocusMode.timer, this.minutes = 25, this.strict = false, this.running = false, this.paused = false,
+    this.mode = FocusMode.timer, this.durationSec = 1500, this.strict = false, this.running = false, this.paused = false,
     this.onBreak = false, this.loading = false, this.seconds = 0, this.breakSeconds = 0, this.sessionId, this.music,
   });
-  TimerState copy({FocusMode? mode, int? minutes, bool? strict, bool? running, bool? paused, bool? onBreak, bool? loading, int? seconds, int? breakSeconds, String? sessionId, String? music, bool clearMusic = false}) =>
+  TimerState copy({FocusMode? mode, int? durationSec, bool? strict, bool? running, bool? paused, bool? onBreak, bool? loading, int? seconds, int? breakSeconds, String? sessionId, String? music, bool clearMusic = false}) =>
       TimerState(
-        mode: mode ?? this.mode, minutes: minutes ?? this.minutes, strict: strict ?? this.strict, running: running ?? this.running,
+        mode: mode ?? this.mode, durationSec: durationSec ?? this.durationSec, strict: strict ?? this.strict, running: running ?? this.running,
         paused: paused ?? this.paused, onBreak: onBreak ?? this.onBreak, loading: loading ?? this.loading, seconds: seconds ?? this.seconds,
         breakSeconds: breakSeconds ?? this.breakSeconds, sessionId: sessionId ?? this.sessionId, music: clearMusic ? null : (music ?? this.music),
       );
+  int get minutes => (durationSec / 60).ceil();
   bool get locked => running && strict && !paused;
 }
 
@@ -45,10 +46,11 @@ class TimerNotifier extends StateNotifier<TimerState> {
 
   void setMode(FocusMode m) {
     if (state.running) return;
-    state = state.copy(mode: m, minutes: m == FocusMode.pomodoro ? 25 : state.minutes, strict: m == FocusMode.stopwatch ? false : state.strict);
+    state = state.copy(mode: m, durationSec: m == FocusMode.pomodoro ? 1500 : state.durationSec, strict: m == FocusMode.stopwatch ? false : state.strict);
   }
 
-  void setMinutes(int m) => state.running ? null : state = state.copy(minutes: m.clamp(1, 480));
+  void setDuration(int sec) => state.running ? null : state = state.copy(durationSec: sec.clamp(10, 43200));
+  void setMinutes(int m) => setDuration(m * 60);
   void setStrict(bool v) => state.running ? null : state = state.copy(strict: v);
   void setMusic(String? id) {
     state = state.copy(music: id, clearMusic: id == null);
@@ -65,7 +67,7 @@ class TimerNotifier extends StateNotifier<TimerState> {
       return;
     }
     await p.setString('timer', jsonEncode({
-      'sessionId': state.sessionId, 'mode': state.mode.name, 'minutes': state.minutes, 'strict': state.strict, 'total': _total,
+      'sessionId': state.sessionId, 'mode': state.mode.name, 'durationSec': state.durationSec, 'strict': state.strict, 'total': _total,
       'endMs': _endAt?.millisecondsSinceEpoch, 'anchorMs': _anchor?.millisecondsSinceEpoch, 'paused': state.paused,
       'pausedRemaining': _pausedRemaining, 'pausedElapsed': _pausedElapsed,
     }));
@@ -84,7 +86,7 @@ class TimerNotifier extends StateNotifier<TimerState> {
     _pausedElapsed = m['pausedElapsed'] ?? 0;
     if (m['endMs'] != null) _endAt = DateTime.fromMillisecondsSinceEpoch(m['endMs']);
     if (m['anchorMs'] != null) _anchor = DateTime.fromMillisecondsSinceEpoch(m['anchorMs']);
-    state = state.copy(mode: mode, minutes: m['minutes'], strict: m['strict'], running: true, paused: m['paused'] == true, sessionId: m['sessionId'],
+    state = state.copy(mode: mode, durationSec: (m['durationSec'] ?? ((m['minutes'] ?? 25) * 60)) as int, strict: m['strict'], running: true, paused: m['paused'] == true, sessionId: m['sessionId'],
         seconds: m['paused'] == true ? (mode == FocusMode.stopwatch ? _pausedElapsed : _pausedRemaining) : 0);
     if (state.paused) return;
     if (mode != FocusMode.stopwatch && _endAt!.isBefore(DateTime.now())) {
@@ -109,7 +111,7 @@ class TimerNotifier extends StateNotifier<TimerState> {
       if (r <= 0) {
         _t?.cancel();
         NotificationService.show('Break over', 'Ready for the next focus session?');
-        state = const TimerState().copy(mode: state.mode, minutes: state.minutes, music: state.music, clearMusic: state.music == null);
+        state = const TimerState().copy(mode: state.mode, durationSec: state.durationSec, music: state.music, clearMusic: state.music == null);
       } else {
         state = state.copy(breakSeconds: r);
       }
@@ -130,17 +132,16 @@ class TimerNotifier extends StateNotifier<TimerState> {
   Future<String?> start() async {
     if (state.running || state.loading) return null;
     if (!await Blocker.checkPermission('accessibility')) return 'NEED_ACCESSIBILITY';
-    if (state.strict && !await Blocker.checkPermission('deviceAdmin')) return 'NEED_ADMIN';
     state = state.copy(loading: true);
     try {
       final bl = await ref.read(blocklistProvider.future);
       final apps = (bl['apps'] as List).map((a) => a['packageName'] as String).toList();
-      final sid = await ref.read(repoProvider).startFocus(mode: state.mode.name, duration: state.minutes, strictLock: state.strict, blockedApps: apps);
+      final sid = await ref.read(repoProvider).startFocus(mode: state.mode.name, duration: state.minutes, durationSeconds: state.durationSec, strictLock: state.strict, blockedApps: apps);
       if (state.strict) await ref.read(repoProvider).strictOn(sid);
       final snd = (await settingsOrNull(ref))?['sound'] != false;
       state = state.copy(music: snd ? 'lofi' : null, clearMusic: !snd);
       final now = DateTime.now();
-      _total = state.mode == FocusMode.stopwatch ? 0 : state.minutes * 60;
+      _total = state.mode == FocusMode.stopwatch ? 0 : state.durationSec;
       _anchor = state.mode == FocusMode.stopwatch ? now : null;
       _endAt = state.mode == FocusMode.stopwatch ? null : now.add(Duration(seconds: _total));
       state = state.copy(running: true, paused: false, onBreak: false, loading: false, sessionId: sid, seconds: _total);
@@ -157,6 +158,25 @@ class TimerNotifier extends StateNotifier<TimerState> {
       state = state.copy(loading: false);
       return e.toString();
     }
+  }
+
+  /// Strict mode can only be switched on while a timer is running. It switches off by itself when the timer ends.
+  Future<String?> enableStrict() async {
+    if (!state.running || state.paused) return 'Start the timer first, then turn on Strict mode.';
+    if (state.mode == FocusMode.stopwatch) return 'Strict mode needs a countdown timer.';
+    if (state.strict) return null;
+    try {
+      final sid = state.sessionId;
+      if (sid != null) await ref.read(repoProvider).strictOn(sid);
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (e) {
+      return e.toString();
+    }
+    state = state.copy(strict: true);
+    await Blocker.setStrictLock(true);
+    await _persist();
+    return null;
   }
 
   Future<void> pause() async {
@@ -211,7 +231,7 @@ class TimerNotifier extends StateNotifier<TimerState> {
     final sid = state.sessionId;
     final wasStrict = state.strict;
     final secs = completed ? _total : _focusSeconds;
-    final mode = state.mode, minutes = state.minutes, music = state.music;
+    final mode = state.mode, durationSec = state.durationSec, music = state.music;
     MusicService.stop();
     await Blocker.stopBlocking(force: true);
     String? err;
@@ -233,11 +253,11 @@ class TimerNotifier extends StateNotifier<TimerState> {
     if (completed) NotificationService.show('Focus complete 🎉', 'Great work! You focused for ${secs ~/ 60} min.');
     if (breakAfter) {
       _endAt = DateTime.now().add(const Duration(minutes: 5));
-      state = TimerState(mode: mode, minutes: minutes, music: music, onBreak: true, breakSeconds: 300);
+      state = TimerState(mode: mode, durationSec: durationSec, music: music, onBreak: true, breakSeconds: 300);
       await ref.read(prefsProvider).remove('timer');
       _startTicker();
     } else {
-      state = TimerState(mode: mode, minutes: minutes, music: music);
+      state = TimerState(mode: mode, durationSec: durationSec, music: music);
       await ref.read(prefsProvider).remove('timer');
     }
     return err;

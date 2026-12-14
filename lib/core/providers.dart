@@ -168,3 +168,10 @@ Future<void> syncNativeWith(Map<String, dynamic>? s, Map<String, dynamic> bl) as
   }
   await Blocker.saveConfig(m, blockSplit: s?['blockSplitScreen'] == true, blockFloating: s?['blockFloatingWindow'] == true);
 }
+
+/// Timer look chosen by the user: 'digital' or 'flip'. Saved on the phone.
+final timerStyleProvider = StateProvider<String>((ref) => ref.read(prefsProvider).getString('timerStyle') ?? 'digital');
+void setTimerStyle(WidgetRef ref, String v) {
+  ref.read(timerStyleProvider.notifier).state = v;
+  ref.read(prefsProvider).setString('timerStyle', v);
+}

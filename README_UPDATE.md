@@ -1,25 +1,29 @@
-# Study Lock 1.0.1+2: changes on top of the version you sent
+# Study Shield 1.0.2+3
 
-Permissions
-- Auto-advance rebuilt: checks every 0.7s, on app resume, and (Android side) brings the app back to the front once granted.
-  Navigation only runs while the app is visible. A "Continue ->" button appears as soon as a permission shows Allowed.
-- Allow sheet: title and points are typed word by word and read aloud.
-- New guided fix screen for "App was denied access / Restricted setting" (typed + spoken, 4 steps, auto-continues when
-  Accessibility turns on). Opens from "Setting greyed out?" / "Show me the fix".
-- Strict Lock needs BOTH Accessibility and Device Admin. The toggle and Start Study check this and open the missing one.
+Timer
+- Custom time = hours + minutes + seconds, minimum 10 seconds, maximum 12 hours (Home and onboarding "Custom Time").
+- Green ring removed. Two styles: Digital timer and Flip clock. Chosen in a new onboarding screen ("Which timer do you like?"),
+  switchable from the icon on Home and in Settings -> Timer style.
+- Sessions under 1 minute are stored but do not count for streak, milestones or Focus Score (backend).
 
-Look
-- Near-black background, soft green only as accent, thin ring, no green card borders, neutral nav bar.
-- Achievements cards grow with their text (no more 3px overflow / clipped "Locked").
+Strict mode
+- Only appears/works while a timer is running (Home shows the Strict card; Settings toggle says "Start the timer first").
+- Turns off by itself when the timer ends or stops. After that, uninstall works normally, Accessibility stays as it is.
+- While timer + Strict are on and someone tries to uninstall or open Settings: our own screen (logo, name, message). Its button goes to the
+  home screen and never opens Study Shield.
+- Device Admin is no longer used or asked for.
+- Android cannot make an app 100% uninstall-proof (Safe Mode / computer). Do not promise that anywhere.
 
-Logos
-- See LOGOS_NEEDED.md. Your PNGs in assets/images are used on Quiz, Radar and the Google button;
-  block-app lists use the phone's real icons.
+Floating timer
+- While a timer runs and another (not blocked) app is open, a small green pill with the live time floats on top. Drag it, tap it to open Study Shield.
 
-Install
-- Wrong BIND_* uses-permission lines removed. Release signing via android/key.properties:
-  keytool -genkey -v -keystore ~/studylock.jks -keyalg RSA -keysize 2048 -validity 10000 -alias studylock
-  android/key.properties -> storePassword, keyPassword, keyAlias=studylock, storeFile=/full/path/studylock.jks
-- Uninstall the old build first (different signing key), then install.
+Widget
+- "Add widget" now really pins the Study Shield widget (logo, today vs goal, progress). Updates from Home.
 
-NOT compiled here. Run flutter pub get and flutter analyze; send me any error text.
+Logos / layout
+- Notification slide uses real logos. Block Apps lists use the phone's real icons, then your PNG. Allow button no longer overlaps text.
+- Put the PNGs listed in LOGOS_NEEDED.md in assets/images/.
+
+Backend: send the new Node.js zip too (focus.js, stats.js, extras.js changed).
+
+NOT compiled here. Run flutter pub get, flutter analyze, then build; send me any error text.

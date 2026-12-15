@@ -8,10 +8,11 @@
 
     <ImageView
         android:id="@+id/w_logo"
-        android:layout_width="64dp"
-        android:layout_height="64dp"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
         android:layout_alignParentEnd="true"
         android:layout_alignParentBottom="true"
+        android:layout_marginBottom="30dp"
         android:contentDescription="Study Shield"
         android:src="@drawable/logo" />
 
@@ -40,7 +41,7 @@
         android:layout_height="6dp"
         android:layout_below="@id/w_goal"
         android:layout_marginTop="10dp"
-        android:layout_marginEnd="60dp"
+        android:layout_marginEnd="64dp"
         android:max="100"
         android:progress="0"
         android:progressBackgroundTint="#2A2B2C"

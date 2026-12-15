@@ -13,6 +13,7 @@ import '../core/widgets.dart';
 import '../services/blocker_service.dart';
 import '../services/timer_service.dart';
 import 'emergency.dart';
+import 'full_clock.dart';
 
 /// HH:MM:SS when 1 hour or more, otherwise MM:SS.
 String _clock(int s) {
@@ -110,6 +111,8 @@ class _Hm extends ConsumerState<HomeScreen> {
     final big = t.onBreak ? t.breakSeconds : (t.running ? t.seconds : t.durationSec);
     final caption = t.running ? 'Time Remaining' : (t.onBreak ? 'Break' : 'Tap to change time');
     final playing = t.running && !t.paused;
+    // Phone turned sideways with the flip clock style: show the clock full screen.
+    if (style == 'flip' && MediaQuery.orientationOf(context) == Orientation.landscape) return const FullFlipClock();
     return Scaffold(
       body: Stack(children: [
         AppBg(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 22), child: Column(children: [
@@ -149,6 +152,7 @@ class _Hm extends ConsumerState<HomeScreen> {
                   ? FlipClock(seconds: big)
                   : FittedBox(fit: BoxFit.scaleDown, child: Text(_clock(big), style: const TextStyle(fontSize: 84, fontWeight: FontWeight.w300, letterSpacing: 2, fontFeatures: [FontFeature.tabularFigures()])))),
             ),
+            if (style == 'flip') IconButton(tooltip: 'Full screen', onPressed: () => context.push('/clock'), icon: const Icon(Icons.fullscreen, color: C.muted, size: 28)),
             const SizedBox(height: 4),
             Text(caption, style: const TextStyle(fontSize: 17, color: C.muted, fontWeight: FontWeight.w500)),
             const SizedBox(height: 22),

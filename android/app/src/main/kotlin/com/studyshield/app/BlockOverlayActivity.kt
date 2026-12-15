@@ -36,6 +36,7 @@ class BlockOverlayActivity : Activity() {
         setContentView(built.root)
         tick = object : Runnable {
             override fun run() {
+                if ((reason == "Blocked during focus" || reason == "Focus Mode ON" || reason.startsWith("Reels") || reason.startsWith("Scheduled") || reason.startsWith("Daily limit")) && !Store.focusOn(this@BlockOverlayActivity)) { finish(); return }
                 built.time.text = Store.fmt(Store.remainingSec(this@BlockOverlayActivity))
                 handler.postDelayed(this, 1000)
             }

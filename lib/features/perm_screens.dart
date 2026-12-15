@@ -19,8 +19,9 @@ class PermissionWizardScreen extends StatefulWidget {
 class _PermissionWizardScreenState extends State<PermissionWizardScreen>
     with WidgetsBindingObserver {
   // Same order as the onboarding steps: auto-start, background, accessibility, usage, overlay, device & app notifications
-  static const _mandatory = <String>['oemAutostart', 'battery', 'accessibility', 'usage', 'overlay', 'notificationListener', 'notifications'];
+  static const _mandatory = <String>['restricted', 'oemAutostart', 'battery', 'accessibility', 'usage', 'overlay', 'notificationListener', 'notifications'];
   static const _names = <String, String>{
+    'restricted': 'Allow restricted settings (App info)',
     'notifications': 'Notifications',
     'notificationListener': 'Device & app notifications',
     'overlay': 'Display over other apps',
@@ -141,6 +142,7 @@ class _PermissionWizardScreenState extends State<PermissionWizardScreen>
   );
 
   static String _why(String type) => switch (type) {
+        'restricted' => 'App info mein ⋮ (3 dot) dabao aur "Allow restricted settings" chuno. Ye na ho to baaki permissions grey ho jaati hain.',
         'notifications' => 'Distracting apps aur focus alerts ke liye.',
         'notificationListener' => 'Device & app notifications: distracting apps ki notifications study time mein chup karane ke liye.',
         'overlay' => 'Blocked app ke upar turant warning screen dikhane ke liye.',
@@ -159,6 +161,7 @@ class _Step {
 }
 
 const _steps = <String, _Step>{
+  'appinfo': _Step([['To turn on ', false], ['all permissions', true], [', first allow restricted settings.', false]], 'Restricted settings', 'restricted', '/perm/autostart', 'Android locks Accessibility and Notification access for apps installed from a file. Allowing restricted settings in App info unlocks every permission that follows.', 'privacy'),
   'autostart': _Step([['To keep ', false], ['Study Shield running', true], [' in the background, allow auto-start.', false]], 'Auto-start permission', 'oemAutostart', '/perm/background', 'Auto-start lets Study Shield start again after a restart, so your focus timer and blocking keep working.', 'privacy'),
   'background': _Step([['To keep the ', false], ['focus timer', true], [' running, we need background access.', false]], 'Background permission', 'battery', '/perm/accessibility', 'Background access stops Android from killing your focus timer.', 'privacy'),
   'accessibility': _Step([['To ', false], ['block distracting apps', true], [', we need accessibility access.', false]], 'Accessibility permission', 'accessibility', '/perm/usage', 'Accessibility lets Study Shield detect a blocked app, Reels/Shorts and protect Settings during Strict mode. It never reads your messages or passwords.', 'privacy'),
@@ -179,6 +182,7 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
   bool _ok = false, _sideload = false, _opened = false, _guided = false, _went = false;
   Timer? _poll;
   static const _titles = {
+    'appinfo': 'Allow restricted settings so every permission can be turned on',
     'autostart': 'Allow auto-start so Study Shield keeps running',
     'usage': 'Allow usage permission to find your phone usage',
     'accessibility': 'Allow accessibility to block distracting apps',
@@ -265,7 +269,7 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _allow() async {
-    _opened = true;
+    if (mounted) setState(() => _opened = true);
     // Opens this app's own permission page directly (works on every phone brand).
     await Blocker.openPermission(s.perm);
   }
@@ -294,7 +298,18 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
             child: FittedBox(fit: BoxFit.scaleDown, child: Text(_ok ? 'Allowed ✓' : 'Allow', maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
           )),
         ])),
-        if (_ok) Padding(padding: const EdgeInsets.only(top: 14), child: BigButton('Continue →', _continue, kind: 1)),
+        if (widget.step == 'appinfo' && !_ok) Container(
+          margin: const EdgeInsets.only(top: 14), padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
+          child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('In App info:', style: TextStyle(fontWeight: FontWeight.w700)),
+            SizedBox(height: 8),
+            Text('1.  Tap the ⋮ (three dots) at the top right', style: TextStyle(height: 1.5)),
+            Text('2.  Tap  Allow restricted settings', style: TextStyle(height: 1.5)),
+            Text('3.  Come back here', style: TextStyle(height: 1.5)),
+          ]),
+        ),
+        if (_ok || (widget.step == 'appinfo' && _opened)) Padding(padding: const EdgeInsets.only(top: 14), child: BigButton(widget.step == 'appinfo' && !_ok ? "I've allowed it, continue →" : 'Continue →', _continue, kind: 1)),
         if (restricted && _sideload && !_ok) Container(
           margin: const EdgeInsets.only(top: 12), padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(color: const Color(0xFF2A2412), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFFFB020).withOpacity(.6))),
@@ -532,7 +547,7 @@ class _Gf extends ConsumerState<GiftScreen> with SingleTickerProviderStateMixin 
         body: AppBg(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _claim, child: Center(child: AnimatedBuilder(
           animation: _c,
           builder: (_, child) => Transform.rotate(angle: (_c.value - .5) * .17, child: Transform.scale(scale: 1 + _c.value * .05, child: child)),
-          child: Image.asset('assets/images/gift_box.png', fit: BoxFit.contain, semanticLabel: 'Gift box, tap to open'),
+          child: SizedBox(width: MediaQuery.sizeOf(context).width * .52, child: Image.asset('assets/images/gift_box.png', fit: BoxFit.contain, semanticLabel: 'Gift box, tap to open')),
         )))),
       );
 }

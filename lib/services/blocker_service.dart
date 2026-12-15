@@ -91,6 +91,13 @@ class Blocker {
     }
   }
 
+  /// Keeps the screen awake (used by the full-screen flip clock).
+  static Future<void> keepScreenOn(bool on) async {
+    try {
+      await _c.invokeMethod('keepScreenOn', {'on': on});
+    } catch (_) {}
+  }
+
   /// Today's foreground minutes per package (needs Usage Access).
   static Future<Map<String, int>> getUsageToday() async {
     try {

@@ -203,7 +203,7 @@ class Repository {
   Future<Map<String, dynamic>> cancelSubscription() async => _m(await api.post(Endpoints.subCancel));
 
   // ---------- Subscription ----------
-  Future<Map<String, dynamic>> createOrder(String plan, {String gateway = 'payu', String? phone}) async =>
+  Future<Map<String, dynamic>> createOrder(String plan, {String gateway = 'cashfree', String? phone}) async =>
       _m(await api.post(Endpoints.subCreateOrder, {'plan': plan, 'gateway': gateway, if (phone != null) 'phone': phone}));
   Future<void> registerFcm(String token) async => api.put(Endpoints.fcmToken, {'token': token});
   Future<Map<String, dynamic>> verifyPayment(Map<String, dynamic> d) async => _m(await api.post(Endpoints.subVerify, d));

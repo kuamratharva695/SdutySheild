@@ -91,8 +91,9 @@ class _Rd extends ConsumerState<RadarScreen> with SingleTickerProviderStateMixin
     Navigator.of(context).pop(); // welcome sheet
     showModalBottomSheet(
       context: context, isDismissible: false, enableDrag: false, backgroundColor: const Color(0xFF1A1B1A),
+      constraints: const BoxConstraints(maxWidth: double.infinity),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      builder: (_) => const SizedBox(height: 300, child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+      builder: (_) => const SizedBox(height: 300, width: double.infinity, child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
         SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: C.green, strokeWidth: 4)), SizedBox(height: 40),
         Text('Checking for previous data...', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)), SizedBox(height: 8),
         Text("Hang tight! This won't take long.", style: TextStyle(color: C.muted, fontSize: 16)),

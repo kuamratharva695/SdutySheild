@@ -28,6 +28,7 @@ class StudyShieldForegroundService : Service() {
     private val loop = object : Runnable {
         override fun run() {
             if (!Store.focusOn(this@StudyShieldForegroundService)) {
+                (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(22)
                 stopForeground(true); stopSelf(); return
             }
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(1, build())
@@ -72,8 +73,13 @@ class StudyShieldForegroundService : Service() {
 
     private fun checkAccessibility() {
         val secure = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
-        val component = "$packageName/.StudyShieldAccessibilityService"
-        if (Store.focusOn(this) && !secure.contains(component)) {
+        val cn = android.content.ComponentName(this, StudyShieldAccessibilityService::class.java)
+        val enabled = secure.contains(cn.flattenToString(), true) || secure.contains(cn.flattenToShortString(), true)
+        if (enabled || !Store.focusOn(this)) {
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(22)
+            return
+        }
+        if (!enabled) {
             val channel = NotificationChannel("studyshield_permission", "Permission Alerts", NotificationManager.IMPORTANCE_HIGH)
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
             val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

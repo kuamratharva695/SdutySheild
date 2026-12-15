@@ -4,10 +4,11 @@ import '../core/config/app_config.dart';
 import '../core/data/repository.dart';
 import '../core/network/api_service.dart';
 
-enum PaymentGateway { payu, playBilling }
+enum PaymentGateway { cashfree, playBilling }
 
-/// Opens PayU hosted checkout (WebView) and returns {'status': 'success'|'failure'}.
-typedef PayULauncher = Future<Map<String, dynamic>?> Function(String action, Map<String, String> fields);
+/// Opens the Cashfree checkout page (WebView) and returns {'status': 'success'|'failure'}.
+/// [checkoutUrl] is served by our backend, [returnUrl] is where Cashfree sends the user after paying.
+typedef CashfreeLauncher = Future<Map<String, dynamic>?> Function(String checkoutUrl, String returnUrl);
 
 abstract class PaymentProvider {
   final Repository repo;
@@ -23,28 +24,27 @@ abstract class PaymentProvider {
   Future<Map<String, dynamic>> getProStatus() => repo.subscriptionStatus();
 }
 
-class PayUProvider extends PaymentProvider {
-  final PayULauncher? launcher;
-  PayUProvider(super.repo, this.launcher);
+class CashfreeProvider extends PaymentProvider {
+  final CashfreeLauncher? launcher;
+  CashfreeProvider(super.repo, this.launcher);
 
   @override
-  Future<Map<String, dynamic>> createOrder(String plan, {String? phone}) => repo.createOrder(plan, gateway: 'payu', phone: phone);
+  Future<Map<String, dynamic>> createOrder(String plan, {String? phone}) => repo.createOrder(plan, gateway: 'cashfree', phone: phone);
 
   @override
   Future<Map<String, dynamic>> checkout(Map<String, dynamic> order) async {
     final base = {'txnid': order['txnid'], 'amount': '${order['amount']}', 'plan': order['plan'], 'orderId': order['orderId']};
     if (USE_MOCK_API) {
-      return {'status': 'success', ...base, 'paymentId': 'mock_payu_${DateTime.now().millisecondsSinceEpoch}', 'signature': 'mock_signature'};
+      return {'status': 'success', ...base, 'paymentId': 'mock_cashfree_${DateTime.now().millisecondsSinceEpoch}', 'signature': 'mock_signature'};
     }
-    // The signed request (incl. SHA512 hash) is created by the BACKEND; the salt never touches the app.
-    final payu = order['payu'] as Map?;
-    if (payu == null) throw ApiException('Backend did not return PayU request');
-    final fields = Map<String, String>.from((payu['fields'] as Map).map((k, v) => MapEntry('$k', '$v')));
-    if (launcher == null) throw ApiException('PayU checkout UI not available');
-    final r = await launcher!('${payu['action']}', fields);
+    // The order is created by the BACKEND with the Cashfree secret key; the app only opens the checkout page.
+    final cf = order['cashfree'] as Map?;
+    if (cf == null) throw ApiException('Backend did not return a Cashfree order');
+    if (launcher == null) throw ApiException('Payment screen not available');
+    final r = await launcher!('${cf['checkoutUrl']}', '${cf['returnUrl']}');
     if (r == null || r['status'] != 'success') throw ApiException('Payment cancelled or failed');
-    // paymentId = txnid; the backend confirms the transaction with PayU before enabling PRO.
-    return {'status': 'success', ...base, 'paymentId': '${order['txnid']}', 'signature': fields['hash'] ?? ''};
+    // paymentId = txnid (the Cashfree order id); the backend asks Cashfree if it is really PAID before enabling PRO.
+    return {'status': 'success', ...base, 'paymentId': '${order['txnid']}', 'signature': ''};
   }
 }
 
@@ -88,8 +88,8 @@ class PaymentService {
   final Repository repo;
   PaymentService(this.repo);
 
-  Future<Map<String, dynamic>> pay(String plan, PaymentGateway g, {PayULauncher? launcher, String? phone}) async {
-    final PaymentProvider p = g == PaymentGateway.payu ? PayUProvider(repo, launcher) : PlayBillingProvider(repo);
+  Future<Map<String, dynamic>> pay(String plan, PaymentGateway g, {CashfreeLauncher? launcher, String? phone}) async {
+    final PaymentProvider p = g == PaymentGateway.cashfree ? CashfreeProvider(repo, launcher) : PlayBillingProvider(repo);
     final order = await p.createOrder(plan, phone: phone);
     final data = await p.checkout(order);
     if (data['status'] != 'success') throw ApiException('Payment failed');

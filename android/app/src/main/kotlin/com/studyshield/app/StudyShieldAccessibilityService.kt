@@ -209,17 +209,17 @@ class StudyShieldAccessibilityService : AccessibilityService() {
             )) return block("Focus Mode ON")
 
         // ---- Schedules ----
-        if (stateChanged && pkg in Store.scheduledBlocked(this) && confirmForeground(pkg)) return block("Scheduled focus time")
+        if (focus && stateChanged && pkg in Store.scheduledBlocked(this) && confirmForeground(pkg)) return block("Scheduled focus time")
 
         // ---- Daily per-app limit ----
-        if (stateChanged) {
+        if (focus && stateChanged) {
             val lim = Store.limits(this)[pkg]
             if (lim != null && lim > 0 && usageMs(pkg) >= lim * 60_000L) return block("Daily limit of $lim min reached")
         }
 
         // ---- Reels / Shorts / Spotlight ----
         val rk = reelsApps[pkg]
-        if (rk != null && Store.flag(this, "reelsBlock") && Store.flag(this, "reels_$rk")) {
+        if (rk != null && focus && Store.flag(this, "reelsBlock") && Store.flag(this, "reels_$rk")) {
             if (scan(rootInActiveWindow, 0) { n -> isReelNode(n) }) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 return block("Reels / Shorts are blocked")
@@ -332,6 +332,9 @@ class StudyShieldAccessibilityService : AccessibilityService() {
             ticker = object : Runnable {
                 override fun run() {
                     if (overlay == null) return
+                    // timer-based blocks (apps / Reels) disappear the moment the timer ends
+                    val timerReason = reason == "Focus Mode ON" || reason.startsWith("Reels") || reason.startsWith("Scheduled") || reason.startsWith("Daily limit")
+                    if (timerReason && !Store.focusOn(this@StudyShieldAccessibilityService)) { removeOverlay(); return }
                     built.time.text = Store.fmt(Store.remainingSec(this@StudyShieldAccessibilityService))
                     handler.postDelayed(this, 1000)
                 }

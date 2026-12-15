@@ -5,6 +5,7 @@ import '../../features/achievements_screen.dart';
 import '../../features/auth_screens.dart';
 import '../../features/blocked_screen.dart';
 import '../../features/blocker_screens.dart';
+import '../../features/full_clock.dart';
 import '../../features/home_screen.dart';
 import '../../features/milestone_screen.dart';
 import '../../features/paywall_screen.dart';
@@ -32,6 +33,7 @@ final routerProvider = Provider<GoRouter>((ref) => GoRouter(
         GoRoute(path: '/gift', builder: (_, __) => const GiftScreen()),
         GoRoute(path: '/pro', builder: (_, __) => const PaywallScreen()),
         GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
+        GoRoute(path: '/clock', builder: (_, __) => const FullClockScreen()),
         GoRoute(path: '/achievements', builder: (_, __) => const AchievementsScreen()),
         GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
         GoRoute(path: '/milestone', builder: (_, __) => const MilestoneScreen()),

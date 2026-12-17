@@ -197,6 +197,8 @@ class Repository {
     if (events.isNotEmpty) await api.post(Endpoints.blockedLog, {'events': events});
   }
   Future<Map<String, dynamic>> achievements() async => _m(await api.get(Endpoints.achievements));
+  /// Blocked attempts of the last [days] days: {events, summary:[{appName, count}]}.
+  Future<Map<String, dynamic>> blockedLog({int days = 1}) async => _m(await api.get(Endpoints.blockedLog, query: {'days': '$days'}));
   Future<Map<String, dynamic>> claimGift() async => _m(await api.post(Endpoints.giftClaim));
   Future<Map<String, dynamic>> giftStatus() async => _m(await api.get(Endpoints.giftStatus));
   Future<List<Map<String, dynamic>>> catalog() async => _l(await api.get(Endpoints.catalog));

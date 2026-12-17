@@ -6,8 +6,8 @@ import '../core/network/api_service.dart';
 
 enum PaymentGateway { cashfree, playBilling }
 
-/// Opens the Cashfree checkout page (WebView) and returns {'status': 'success'|'failure'}.
-/// [checkoutUrl] is served by our backend, [returnUrl] is where Cashfree sends the user after paying.
+/// Opens the Cashfree payment page (WebView) and returns when it closes: {'status': 'return'} when the payment page finished, {'status': 'closed'} when the user left.
+/// Either way the app then asks OUR server, which asks Cashfree, whether the order is really paid.
 typedef CashfreeLauncher = Future<Map<String, dynamic>?> Function(String checkoutUrl, String returnUrl);
 
 abstract class PaymentProvider {
@@ -37,13 +37,12 @@ class CashfreeProvider extends PaymentProvider {
     if (USE_MOCK_API) {
       return {'status': 'success', ...base, 'paymentId': 'mock_cashfree_${DateTime.now().millisecondsSinceEpoch}', 'signature': 'mock_signature'};
     }
-    // The order is created by the BACKEND with the Cashfree secret key; the app only opens the checkout page.
+    // The order is created by the BACKEND (the secret key never touches the app); it gives us the payment page address.
     final cf = order['cashfree'] as Map?;
     if (cf == null) throw ApiException('Backend did not return a Cashfree order');
     if (launcher == null) throw ApiException('Payment screen not available');
-    final r = await launcher!('${cf['checkoutUrl']}', '${cf['returnUrl']}');
-    if (r == null || r['status'] != 'success') throw ApiException('Payment cancelled or failed');
-    // paymentId = txnid (the Cashfree order id); the backend asks Cashfree if it is really PAID before enabling PRO.
+    await launcher!('${cf['checkoutUrl']}', '${cf['returnUrl']}');
+    // paymentId = txnid. The backend asks Cashfree if this order is PAID before it turns PRO on (nothing is trusted from the app).
     return {'status': 'success', ...base, 'paymentId': '${order['txnid']}', 'signature': ''};
   }
 }

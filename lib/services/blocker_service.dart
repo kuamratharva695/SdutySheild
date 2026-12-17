@@ -20,6 +20,15 @@ class Blocker {
     });
   }
 
+  /// Opens a upi:// / intent:// / other app link in the matching app (false when no app can handle it).
+  static Future<bool> openExternal(String url) async {
+    try {
+      return await _c.invokeMethod<bool>('openExternal', {'url': url}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Stable id of this phone (survives uninstall / reinstall). Empty when unknown.
   static Future<String> getDeviceId() async {
     try {
@@ -89,13 +98,6 @@ class Blocker {
     } catch (_) {
       return false;
     }
-  }
-
-  /// Keeps the screen awake (used by the full-screen flip clock).
-  static Future<void> keepScreenOn(bool on) async {
-    try {
-      await _c.invokeMethod('keepScreenOn', {'on': on});
-    } catch (_) {}
   }
 
   /// Today's foreground minutes per package (needs Usage Access).

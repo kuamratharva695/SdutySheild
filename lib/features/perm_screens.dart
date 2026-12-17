@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../core/restricted_guide.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -19,9 +21,8 @@ class PermissionWizardScreen extends StatefulWidget {
 class _PermissionWizardScreenState extends State<PermissionWizardScreen>
     with WidgetsBindingObserver {
   // Same order as the onboarding steps: auto-start, background, accessibility, usage, overlay, device & app notifications
-  static const _mandatory = <String>['restricted', 'oemAutostart', 'battery', 'accessibility', 'usage', 'overlay', 'notificationListener', 'notifications'];
+  static const _mandatory = <String>['oemAutostart', 'battery', 'accessibility', 'usage', 'overlay', 'notificationListener', 'notifications'];
   static const _names = <String, String>{
-    'restricted': 'Allow restricted settings (App info)',
     'notifications': 'Notifications',
     'notificationListener': 'Device & app notifications',
     'overlay': 'Display over other apps',
@@ -142,7 +143,6 @@ class _PermissionWizardScreenState extends State<PermissionWizardScreen>
   );
 
   static String _why(String type) => switch (type) {
-        'restricted' => 'App info mein ⋮ (3 dot) dabao aur "Allow restricted settings" chuno. Ye na ho to baaki permissions grey ho jaati hain.',
         'notifications' => 'Distracting apps aur focus alerts ke liye.',
         'notificationListener' => 'Device & app notifications: distracting apps ki notifications study time mein chup karane ke liye.',
         'overlay' => 'Blocked app ke upar turant warning screen dikhane ke liye.',
@@ -161,7 +161,8 @@ class _Step {
 }
 
 const _steps = <String, _Step>{
-  'appinfo': _Step([['To turn on ', false], ['all permissions', true], [', first allow restricted settings.', false]], 'Restricted settings', 'restricted', '/perm/autostart', 'Android locks Accessibility and Notification access for apps installed from a file. Allowing restricted settings in App info unlocks every permission that follows.', 'privacy'),
+  // FIRST step: unlock "restricted settings" in App info (Android greys out Accessibility / notification access for apps installed from a file)
+  'restricted': _Step([['First, ', false], ['unlock restricted settings', true], [' so Android lets Study Shield work.', false]], 'Restricted settings', 'restricted', '/perm/autostart', 'Android hides some switches (Accessibility, notification access) for apps installed from a file. Open App info, tap the 3 dots and choose Allow restricted settings.', 'privacy'),
   'autostart': _Step([['To keep ', false], ['Study Shield running', true], [' in the background, allow auto-start.', false]], 'Auto-start permission', 'oemAutostart', '/perm/background', 'Auto-start lets Study Shield start again after a restart, so your focus timer and blocking keep working.', 'privacy'),
   'background': _Step([['To keep the ', false], ['focus timer', true], [' running, we need background access.', false]], 'Background permission', 'battery', '/perm/accessibility', 'Background access stops Android from killing your focus timer.', 'privacy'),
   'accessibility': _Step([['To ', false], ['block distracting apps', true], [', we need accessibility access.', false]], 'Accessibility permission', 'accessibility', '/perm/usage', 'Accessibility lets Study Shield detect a blocked app, Reels/Shorts and protect Settings during Strict mode. It never reads your messages or passwords.', 'privacy'),
@@ -182,7 +183,7 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
   bool _ok = false, _sideload = false, _opened = false, _guided = false, _went = false;
   Timer? _poll;
   static const _titles = {
-    'appinfo': 'Allow restricted settings so every permission can be turned on',
+    'restricted': 'Allow restricted settings in App info',
     'autostart': 'Allow auto-start so Study Shield keeps running',
     'usage': 'Allow usage permission to find your phone usage',
     'accessibility': 'Allow accessibility to block distracting apps',
@@ -219,15 +220,22 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
   Future<void> _onResume() async {
     // Auto-start cannot be read from Android: once the user has been to its page and comes back, count it as done.
     if (widget.step == 'autostart' && _opened) await Blocker.setOemAutostartEnabled(true);
+    if (widget.step == 'restricted' && _opened) await (await SharedPreferences.getInstance()).setBool('restricted_done', true);
     await _check();
     if (!mounted || _ok || !_opened || _guided || widget.step != 'accessibility') return;
     _guided = true;
     _fix();
   }
 
+  /// Done when the user has opened App info and come back, or when the app was not installed from a file (nothing is restricted then).
+  Future<bool> _restrictedDone() async {
+    final p = await SharedPreferences.getInstance();
+    return p.getBool('restricted_done') == true || !await Blocker.isSideloaded();
+  }
+
   Future<void> _check() async {
     if (!mounted || _went) return;
-    final ok = await Blocker.checkPermission(s.perm);
+    final ok = s.perm == 'restricted' ? await _restrictedDone() : await Blocker.checkPermission(s.perm);
     if (!mounted || _went) return;
     if (ok != _ok) setState(() => _ok = ok);
     if (ok) _advance();
@@ -269,9 +277,9 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _allow() async {
-    if (mounted) setState(() => _opened = true);
+    _opened = true;
     // Opens this app's own permission page directly (works on every phone brand).
-    await Blocker.openPermission(s.perm);
+    await Blocker.openPermission(s.perm == 'restricted' ? 'appInfo' : s.perm); // this app's App info page
   }
 
   void _fix() => context.push('/perm/fix');
@@ -280,6 +288,7 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final idx = _steps.keys.toList().indexOf(widget.step);
     final restricted = widget.step == 'accessibility';
+    final unlockStep = widget.step == 'restricted';
     return Scaffold(
       body: AppBg(plain: true, child: Padding(padding: const EdgeInsets.fromLTRB(22, 16, 22, 28), child: Column(children: [
         Row(children: [
@@ -287,29 +296,20 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
           const VoiceToggle(),
           TextButton(onPressed: _continue, child: const Text('Skip', style: TextStyle(color: C.muted))),
         ]),
-        const Spacer(flex: 3),
+        Spacer(flex: unlockStep ? 1 : 3),
         Row(children: [const MascotAvatar(size: 64), const SizedBox(width: 10), Expanded(child: Bubble(s.bubble, fs: 17))]),
         const SizedBox(height: 26),
         Container(padding: const EdgeInsets.fromLTRB(20, 10, 12, 10), decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(20)), child: Row(children: [
           Expanded(child: Padding(padding: const EdgeInsets.only(right: 12), child: Text(s.row, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, height: 1.25)))),
           ConstrainedBox(constraints: const BoxConstraints(minWidth: 108), child: FilledButton(
-            onPressed: _ok ? null : _sheet,
+            onPressed: _ok ? null : (unlockStep ? _allow : _sheet),
             style: FilledButton.styleFrom(minimumSize: const Size(108, 46), padding: const EdgeInsets.symmetric(horizontal: 18), tapTargetSize: MaterialTapTargetSize.shrinkWrap, backgroundColor: const Color(0xFFF6FFF0), foregroundColor: C.ink, disabledBackgroundColor: C.ok, disabledForegroundColor: C.ink),
-            child: FittedBox(fit: BoxFit.scaleDown, child: Text(_ok ? 'Allowed ✓' : 'Allow', maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(_ok ? (unlockStep ? 'Done ✓' : 'Allowed ✓') : (unlockStep ? 'Open App Info' : 'Allow'), maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
           )),
         ])),
-        if (widget.step == 'appinfo' && !_ok) Container(
-          margin: const EdgeInsets.only(top: 14), padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
-          child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('In App info:', style: TextStyle(fontWeight: FontWeight.w700)),
-            SizedBox(height: 8),
-            Text('1.  Tap the ⋮ (three dots) at the top right', style: TextStyle(height: 1.5)),
-            Text('2.  Tap  Allow restricted settings', style: TextStyle(height: 1.5)),
-            Text('3.  Come back here', style: TextStyle(height: 1.5)),
-          ]),
-        ),
-        if (_ok || (widget.step == 'appinfo' && _opened)) Padding(padding: const EdgeInsets.only(top: 14), child: BigButton(widget.step == 'appinfo' && !_ok ? "I've allowed it, continue →" : 'Continue →', _continue, kind: 1)),
+        if (unlockStep && !_ok) const Padding(padding: EdgeInsets.only(top: 14), child: RestrictedGuide()),
+        if (unlockStep && !_ok) TextButton(onPressed: () async { await (await SharedPreferences.getInstance()).setBool('restricted_done', true); await _check(); }, child: const Text('I have already allowed it', style: TextStyle(color: Color(0xFF7ED957)))),
+        if (_ok) Padding(padding: const EdgeInsets.only(top: 14), child: BigButton('Continue →', _continue, kind: 1)),
         if (restricted && _sideload && !_ok) Container(
           margin: const EdgeInsets.only(top: 12), padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(color: const Color(0xFF2A2412), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFFFB020).withOpacity(.6))),
@@ -547,7 +547,7 @@ class _Gf extends ConsumerState<GiftScreen> with SingleTickerProviderStateMixin 
         body: AppBg(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _claim, child: Center(child: AnimatedBuilder(
           animation: _c,
           builder: (_, child) => Transform.rotate(angle: (_c.value - .5) * .17, child: Transform.scale(scale: 1 + _c.value * .05, child: child)),
-          child: SizedBox(width: MediaQuery.sizeOf(context).width * .52, child: Image.asset('assets/images/gift_box.png', fit: BoxFit.contain, semanticLabel: 'Gift box, tap to open')),
+          child: Image.asset('assets/images/gift_box.png', fit: BoxFit.contain, semanticLabel: 'Gift box, tap to open'),
         )))),
       );
 }

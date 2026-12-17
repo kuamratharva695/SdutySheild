@@ -121,13 +121,19 @@ class MainActivity : FlutterActivity() {
                         result.success(ok)
                     }
                     // Stable id of this phone + this app signing key. It survives uninstall / reinstall, so a guest account is found again.
-                    "keepScreenOn" -> {
-                        val on = call.argument<Boolean>("on") ?: false
-                        runOnUiThread {
-                            if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                            else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                        }
-                        result.success(true)
+                    // Opens upi:// , intent:// or any app link outside the WebView (the payment page uses it to open GPay / PhonePe / Paytm).
+                    "openExternal" -> {
+                        val url = call.argument<String>("url") ?: ""
+                        val ok = try {
+                            val i = if (url.startsWith("intent:")) Intent.parseUri(url, Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            i.addCategory(Intent.CATEGORY_BROWSABLE)
+                            i.component = null
+                            i.selector = null
+                            startActivity(i)
+                            true
+                        } catch (_: Exception) { false }
+                        result.success(ok)
                     }
                     "getDeviceId" -> result.success(Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "")
                     "getLaunchRoute" -> { result.success(pendingRoute); pendingRoute = null }
@@ -217,17 +223,7 @@ class MainActivity : FlutterActivity() {
         "battery" -> check(type)
         "oemAutostart" -> Store.p(this).getBoolean("oemAutostartEnabled", false)
         "appInfo" -> true
-        "restricted" -> restrictedAllowed()
         else -> false
-    }
-
-    /** True when "Allow restricted settings" is not needed or already done. Only APK installs on Android 13+ are restricted. */
-    private fun restrictedAllowed(): Boolean {
-        if (Build.VERSION.SDK_INT < 33 || !isSideloaded()) return true
-        return try {
-            val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-            ops.unsafeCheckOpNoThrow("android:access_restricted_settings", android.os.Process.myUid(), packageName) == AppOpsManager.MODE_ALLOWED
-        } catch (_: Exception) { false }
     }
 
     private fun openPermission(type: String, result: MethodChannel.Result) {
@@ -244,7 +240,7 @@ class MainActivity : FlutterActivity() {
                 "accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 "notificationListener" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                 "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
-                "appInfo", "restricted" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                "appInfo" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
                 "oemAutostart" -> oemAutoStartIntent()
                 else -> null
             }

@@ -13,7 +13,6 @@ import '../core/widgets.dart';
 import '../services/blocker_service.dart';
 import '../services/timer_service.dart';
 import 'emergency.dart';
-import 'full_clock.dart';
 
 /// HH:MM:SS when 1 hour or more, otherwise MM:SS.
 String _clock(int s) {
@@ -110,9 +109,6 @@ class _Hm extends ConsumerState<HomeScreen> {
     if (stt != null) Blocker.updateWidget((stt['today'] as num).toInt(), (goalH > 0 ? goalH : 2) * 3600);
     final big = t.onBreak ? t.breakSeconds : (t.running ? t.seconds : t.durationSec);
     final caption = t.running ? 'Time Remaining' : (t.onBreak ? 'Break' : 'Tap to change time');
-    final playing = t.running && !t.paused;
-    // Phone turned sideways with the flip clock style: show the clock full screen.
-    if (style == 'flip' && MediaQuery.orientationOf(context) == Orientation.landscape) return const FullFlipClock();
     return Scaffold(
       body: Stack(children: [
         AppBg(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 22), child: Column(children: [
@@ -152,21 +148,9 @@ class _Hm extends ConsumerState<HomeScreen> {
                   ? FlipClock(seconds: big)
                   : FittedBox(fit: BoxFit.scaleDown, child: Text(_clock(big), style: const TextStyle(fontSize: 84, fontWeight: FontWeight.w300, letterSpacing: 2, fontFeatures: [FontFeature.tabularFigures()])))),
             ),
-            if (style == 'flip') IconButton(tooltip: 'Full screen', onPressed: () => context.push('/clock'), icon: const Icon(Icons.fullscreen, color: C.muted, size: 28)),
             const SizedBox(height: 4),
             Text(caption, style: const TextStyle(fontSize: 17, color: C.muted, fontWeight: FontWeight.w500)),
-            const SizedBox(height: 22),
-            Material(color: C.green, shape: const CircleBorder(), child: InkWell(customBorder: const CircleBorder(), onTap: t.loading ? null : () {
-              if (!t.running) {
-                _start();
-                return;
-              }
-              if (t.strict) {
-                toast(context, 'Strict mode is ON. Pause is locked.');
-                return;
-              }
-              t.paused ? n.resume() : n.pause();
-            }, child: SizedBox(width: 68, height: 68, child: Icon(playing ? Icons.pause : Icons.play_arrow, size: 38, color: C.ink, semanticLabel: t.running ? 'Pause' : 'Start')))),
+            // (the round play / pause button was removed: the Start Study / End Study button below does the same)
             if (t.running) ...[
               const SizedBox(height: 18),
               _StrictCard(on: t.strict, paused: t.paused, onChanged: _strict),

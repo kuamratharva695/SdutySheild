@@ -42,7 +42,7 @@ class _Sl extends ConsumerState<SlideScreen> with SingleTickerProviderStateMixin
     super.dispose();
   }
 
-  void _next() => context.go(widget.index >= 2 ? '/perm/appinfo' : '/slides/${widget.index + 1}');
+  void _next() => context.go(widget.index >= 2 ? '/perm/restricted' : '/slides/${widget.index + 1}');
 
   Widget _reels() {
     final reels = _flip == 0;

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/config/app_config.dart';
 import '../core/network/api_service.dart';
 import '../core/providers.dart';
 import 'blocker_service.dart';
@@ -52,6 +53,24 @@ class TimerNotifier extends StateNotifier<TimerState> {
   void setDuration(int sec) => state.running ? null : state = state.copy(durationSec: sec.clamp(10, 43200));
   void setMinutes(int m) => setDuration(m * 60);
   void setStrict(bool v) => state.running ? null : state = state.copy(strict: v);
+  /// The sound chosen in Settings (default: rain).
+  String _pickedMusic() {
+    final m = ref.read(prefsProvider).getString('music');
+    return kMusic.any((e) => e['id'] == m) ? m! : 'rain';
+  }
+
+  /// Sound switch changed in Settings: stops the music at once when OFF, starts the chosen one when ON (if a session is running).
+  void applySound(bool on) {
+    if (!on) {
+      state = state.copy(clearMusic: true);
+      MusicService.stop();
+      return;
+    }
+    final pick = _pickedMusic();
+    state = state.copy(music: pick);
+    if (state.running && !state.paused) MusicService.play(pick);
+  }
+
   void setMusic(String? id) {
     state = state.copy(music: id, clearMusic: id == null);
     ref.read(prefsProvider).setString('music', id ?? '');
@@ -139,7 +158,7 @@ class TimerNotifier extends StateNotifier<TimerState> {
       final sid = await ref.read(repoProvider).startFocus(mode: state.mode.name, duration: state.minutes, durationSeconds: state.durationSec, strictLock: state.strict, blockedApps: apps);
       if (state.strict) await ref.read(repoProvider).strictOn(sid);
       final snd = (await settingsOrNull(ref))?['sound'] != false;
-      state = state.copy(music: snd ? 'lofi' : null, clearMusic: !snd);
+      state = state.copy(music: snd ? _pickedMusic() : null, clearMusic: !snd); // the sound the user chose in Settings, only when the Sound switch is ON
       final now = DateTime.now();
       _total = state.mode == FocusMode.stopwatch ? 0 : state.durationSec;
       _anchor = state.mode == FocusMode.stopwatch ? now : null;
@@ -226,6 +245,40 @@ class TimerNotifier extends StateNotifier<TimerState> {
     _completing = false;
   }
 
+  /// Milestone card: only ONCE a day, and only when the user has studied more than 1 hour today. Real numbers only.
+  Future<void> _milestone(int sessionSecs) async {
+    try {
+      final prefs = ref.read(prefsProvider);
+      final now = DateTime.now();
+      final day = '${now.year}-${now.month}-${now.day}';
+      if (prefs.getString('milestone_day') == day) return;
+      final repo = ref.read(repoProvider);
+      final st = await repo.stats();
+      final todaySec = (st['today'] as num).toInt();
+      if (todaySec < 3600) return;
+      // what was blocked: upload the phone's queue first, then read today's summary
+      var blocked = 0;
+      final apps = <String>[];
+      try {
+        final ev = await Blocker.peekBlockedLog();
+        if (ev.isNotEmpty) {
+          await repo.logBlocked(ev);
+          await Blocker.acknowledgeBlockedLog(ev.map((e) => e['id']?.toString()).whereType<String>().toList());
+        }
+        final log = await repo.blockedLog(days: 1);
+        for (final r in (log['summary'] as List? ?? const [])) {
+          blocked += (r['count'] as num).toInt();
+          if (apps.length < 3) apps.add('${r['appName']}');
+        }
+      } catch (_) {}
+      await prefs.setString('milestone_day', day);
+      ref.read(completedProvider.notifier).state = {
+        'minutes': todaySec ~/ 60, 'todaySeconds': todaySec, 'sessionSeconds': sessionSecs,
+        'streak': (st['streak'] as num?)?.toInt() ?? 0, 'blocked': blocked, 'blockedApps': apps,
+      };
+    } catch (_) {}
+  }
+
   Future<String?> _finish({required bool emergency, required bool breakAfter, bool completed = false}) async {
     _t?.cancel();
     final sid = state.sessionId;
@@ -249,7 +302,7 @@ class TimerNotifier extends StateNotifier<TimerState> {
     }
     ref.invalidate(statsProvider);
     ref.invalidate(historyProvider);
-    if (completed) ref.read(completedProvider.notifier).state = {'minutes': secs ~/ 60};
+    if (completed) _milestone(secs);
     if (completed) NotificationService.show('Focus complete 🎉', 'Great work! You focused for ${secs ~/ 60} min.');
     if (breakAfter) {
       _endAt = DateTime.now().add(const Duration(minutes: 5));

@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'dart:async';
+import '../core/config/app_config.dart';
 import '../core/duration_picker.dart';
 import '../core/providers.dart';
 import '../core/theme/app_theme.dart';
 import '../core/ui.dart';
 import '../core/widgets.dart';
 import '../services/blocker_service.dart';
+import '../services/music_service.dart';
 import '../services/timer_service.dart';
 
 const _shorts = [
@@ -45,12 +48,52 @@ class _St extends ConsumerState<SettingsScreen> {
     setState(() => _s![k] = v);
   }
 
+  Timer? _previewT;
+
+  @override
+  void dispose() {
+    _previewT?.cancel();
+    if (!ref.read(timerProvider).running) MusicService.stop();
+    super.dispose();
+  }
+
+  /// Sound picker: tap = choose + hear 5 seconds (or switch right away while a session is running).
+  void _pickSound(String id) {
+    final n = ref.read(timerProvider.notifier);
+    n.setMusic(id);
+    if (!ref.read(timerProvider).running) {
+      MusicService.play(id);
+      _previewT?.cancel();
+      _previewT = Timer(const Duration(seconds: 5), MusicService.stop);
+    }
+    setState(() {});
+  }
+
+  Widget _soundPicker() {
+    final cur = ref.watch(timerProvider).music ?? (ref.read(prefsProvider).getString('music') ?? 'rain');
+    return _card(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Study sound', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+      const SizedBox(height: 4),
+      const Text('Plays while your timer runs. Tap one to choose and hear it.', style: TextStyle(fontSize: 13, color: C.muted)),
+      const SizedBox(height: 10),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final m in kMusic)
+          ChoiceChip(
+            label: Text(m['name']!), selected: cur == m['id'], onSelected: (_) => _pickSound(m['id']!),
+            selectedColor: C.green.withOpacity(.25), labelStyle: TextStyle(color: cur == m['id'] ? C.green : Colors.white, fontWeight: FontWeight.w600),
+            avatar: Icon(cur == m['id'] ? Icons.volume_up : Icons.music_note, size: 16, color: cur == m['id'] ? C.green : C.muted),
+          ),
+      ]),
+    ]));
+  }
+
   Future<void> _save() async {
     setState(() => _busy = true);
     try {
       final saved = await ref.read(repoProvider).saveSettings(_s!);
       ref.invalidate(settingsProvider);
       await syncNativeWith(saved, await ref.read(blocklistProvider.future));
+      ref.read(timerProvider.notifier).applySound(_s!['sound'] != false); // Sound OFF stops the music now, ON plays the chosen one
       if (mounted) toast(context, 'Settings saved');
     } catch (e) {
       if (mounted) toast(context, e.toString());
@@ -221,6 +264,7 @@ class _St extends ConsumerState<SettingsScreen> {
           _switchCard('blockNotifications', 'Block Notifications', 'Silence notifications while studying'),
           _switchCard('internetProtection', 'Internet Protection', 'Block unsafe websites & content'),
           _switchCard('sound', 'Sound', 'Focus music while studying'),
+          if (_s!['sound'] != false) _soundPicker(),
           const SizedBox(height: 6),
           BigButton(_busy ? 'Saving...' : 'Save Settings', _busy ? null : _save),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [

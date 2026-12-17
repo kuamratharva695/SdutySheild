@@ -13,9 +13,9 @@ const Map<String, dynamic> kProPlan = {'id': 'pro_1month', 'price': 1, 'days': 3
 
 const List<Map<String, String>> kMusic = [
   {'id': 'rain', 'name': 'Rain', 'asset': 'audio/rain.mp3'},
-  {'id': 'forest', 'name': 'Forest', 'asset': 'audio/forest.mp3'},
-  {'id': 'lofi', 'name': 'LoFi', 'asset': 'audio/lofi.mp3'},
-  {'id': 'white', 'name': 'White Noise', 'asset': 'audio/whitenoise.mp3'},
+  {'id': 'ocean', 'name': 'Ocean waves', 'asset': 'audio/ocean.mp3'},
+  {'id': 'brown', 'name': 'Deep focus', 'asset': 'audio/brown.mp3'},
+  {'id': 'white', 'name': 'White noise', 'asset': 'audio/white.mp3'},
 ];
 
 /// Paywall reviews. REPLACE with real user reviews before release.

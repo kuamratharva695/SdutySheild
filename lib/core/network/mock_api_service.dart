@@ -120,14 +120,22 @@ class MockApiService implements ApiService {
     final latest = all.where((s) => (s['focusSeconds'] as num) > 0).toList()..sort((a, b) => b['createdAt'].compareTo(a['createdAt']));
     final first = all.any((s) => (s['focusSeconds'] as num) >= 1800);
     final ms = [
-      {'key': 'first_focus', 'title': 'First Focus', 'subtitle': '30 Minutes Completed', 'unlocked': first},
-      {'key': 'streak_7', 'title': '7 Day Streak', 'subtitle': 'Unlocked', 'unlocked': (st['streak'] as int) >= 7},
-      {'key': 'no_distraction', 'title': 'No Distraction Master', 'subtitle': '100% Focus Score', 'unlocked': score == 100 && ss.where((s) => s['emergencyUnlock'] != true).length >= 3},
+      {'key': 'first_focus', 'title': 'First Focus', 'subtitle': '30 Minutes Completed', 'hint': 'Study 30 minutes in one session', 'unlocked': first},
+      {'key': 'streak_7', 'title': '7 Day Streak', 'subtitle': 'Unlocked', 'hint': 'Study at least 1 minute a day, 7 days in a row', 'unlocked': (st['streak'] as int) >= 7},
+      {'key': 'no_distraction', 'title': 'No Distraction Master', 'subtitle': '100% Focus Score', 'hint': 'Finish 3 timers at 100% without Emergency Unlock', 'unlocked': score == 100 && ss.where((s) => s['emergencyUnlock'] != true).length >= 3},
     ];
     return {
       'streak': st['streak'], 'totalFocusSeconds': st['total'], 'focusScore': score, 'milestones': ms, 'milestoneCount': ms.where((m) => m['unlocked'] == true).length,
       'todayBlocks': all.where((s) => _day(DateTime.parse(s['createdAt']).toLocal()) == today && (s['focusSeconds'] as num) > 0).length,
       'latestMinutes': latest.isEmpty ? 0 : (latest.first['focusSeconds'] as num).toInt() ~/ 60,
+      'latestSeconds': latest.isEmpty ? 0 : (latest.first['focusSeconds'] as num).toInt(),
+      'todaySeconds': st['today'], 'weekSeconds': st['week'], 'sessionsCount': all.where((s) => (s['focusSeconds'] as num) >= 60).length,
+      'longestSessionSeconds': all.fold<int>(0, (m, s) => max(m, (s['focusSeconds'] as num).toInt())),
+      'firstSessionAt': () {
+        final c = all.where((s) => (s['focusSeconds'] as num) >= 60).toList()..sort((a, b) => a['createdAt'].compareTo(b['createdAt']));
+        return c.isEmpty ? null : c.first['createdAt'];
+      }(),
+      'streakCountedToday': all.any((s) => _day(DateTime.parse(s['createdAt']).toLocal()) == today && (s['focusSeconds'] as num) >= 60),
     };
   }
 
@@ -359,7 +367,13 @@ class MockApiService implements ApiService {
       case 'GET /blocked-log': {
         final id = _uid();
         final ev = ((_db['blog'] ??= []) as List).where((e) => e['userId'] == id).toList();
-        return {'events': ev, 'summary': []};
+        final m = <String, Map<String, dynamic>>{};
+        for (final e in ev) {
+          final k = '${e['packageName']}';
+          m[k] = {'packageName': k, 'appName': e['appName'] ?? k, 'count': ((m[k]?['count'] ?? 0) as int) + 1};
+        }
+        final sum = m.values.toList()..sort((a, b) => (b['count'] as int).compareTo(a['count'] as int));
+        return {'events': ev, 'summary': sum};
       }
       case 'GET /achievements': {
         return _ach(_uid());

@@ -31,21 +31,63 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _St extends ConsumerState<SettingsScreen> {
   Map<String, dynamic>? _s;
-  bool _busy = false;
+  String _status = ''; // small "Saving... / Saved" text (auto-save)
+  Timer? _statusT;
+  Future<void> _queue = Future.value(); // saves run one after another, in order
 
   Future<void> _toggle(String k, bool v) async {
     if (k == 'strictLock') {
       // Strict mode only works while a timer is running (and it turns itself off when the timer ends).
       if (!v) return toast(context, 'Strict mode stays on until the timer ends.');
+      // Strict mode is PRO only: free users go to the Upgrade screen
+      if (!await userIsPro(ref)) {
+        if (mounted) context.push('/pro');
+        return;
+      }
       final err = await ref.read(timerProvider.notifier).enableStrict();
-      if (mounted && err != null) toast(context, err);
+      if (!mounted || err == null) return;
+      if (err == kProRequired) {
+        context.push('/pro');
+      } else {
+        toast(context, err);
+      }
       return;
     }
     if (v && k == 'blockNotifications' && !await Blocker.checkPermission('notificationListener')) {
       toast(context, 'Allow Notification Access, then come back');
       await Blocker.openPermission('notificationListener');
     }
+    final old = _s![k];
     setState(() => _s![k] = v);
+    _autoSave({k: v}, {k: old});
+  }
+
+  /// Auto-save: every change goes to the database right away (only the changed switch is sent).
+  /// If the server refuses (for example Strict Lock is active), the switch goes back and the reason is shown.
+  void _autoSave(Map<String, dynamic> patch, Map<String, dynamic> revert) {
+    final c = ProviderScope.containerOf(context, listen: false); // still valid if the user leaves the page
+    _statusT?.cancel();
+    if (mounted) setState(() => _status = 'Saving...');
+    _queue = _queue.then((_) async {
+      try {
+        final saved = await c.read(repoProvider).saveSettings(patch);
+        c.invalidate(settingsProvider);
+        await syncNativeWith(saved, await c.read(blocklistProvider.future));
+        if (patch.containsKey('sound')) c.read(timerProvider.notifier).applySound(saved['sound'] != false); // Sound OFF stops the music now, ON plays the chosen one
+        if (!mounted) return;
+        setState(() => _status = 'Saved ✓');
+        _statusT = Timer(const Duration(milliseconds: 1500), () {
+          if (mounted) setState(() => _status = '');
+        });
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _s!.addAll(revert);
+          _status = '';
+        });
+        toast(context, e.toString());
+      }
+    });
   }
 
   Timer? _previewT;
@@ -53,6 +95,7 @@ class _St extends ConsumerState<SettingsScreen> {
   @override
   void dispose() {
     _previewT?.cancel();
+    _statusT?.cancel();
     if (!ref.read(timerProvider).running) MusicService.stop();
     super.dispose();
   }
@@ -85,21 +128,6 @@ class _St extends ConsumerState<SettingsScreen> {
           ),
       ]),
     ]));
-  }
-
-  Future<void> _save() async {
-    setState(() => _busy = true);
-    try {
-      final saved = await ref.read(repoProvider).saveSettings(_s!);
-      ref.invalidate(settingsProvider);
-      await syncNativeWith(saved, await ref.read(blocklistProvider.future));
-      ref.read(timerProvider.notifier).applySound(_s!['sound'] != false); // Sound OFF stops the music now, ON plays the chosen one
-      if (mounted) toast(context, 'Settings saved');
-    } catch (e) {
-      if (mounted) toast(context, e.toString());
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
   }
 
   Future<void> _setLimit(String pkg, String name, int cur) async {
@@ -201,6 +229,15 @@ class _St extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(timerNoticeProvider, (p, m) {
+      if (m == null) return;
+      ref.read(timerNoticeProvider.notifier).state = null;
+      if (m == kProRequired) {
+        context.push('/pro');
+      } else {
+        toast(context, m);
+      }
+    });
     final st = ref.watch(settingsProvider);
     final bl = ref.watch(blocklistProvider).valueOrNull;
     final user = ref.watch(authProvider);
@@ -214,7 +251,8 @@ class _St extends ConsumerState<SettingsScreen> {
       body: Stack(children: [
         AppBg(child: _s == null ? AsyncView(value: st, onRetry: () => ref.invalidate(settingsProvider), builder: (_) => const SizedBox()) : ListView(padding: EdgeInsets.fromLTRB(20, 10, 20, 130 + MediaQuery.of(context).padding.bottom), children: [
           Row(children: [const MascotAvatar(size: 44), const SizedBox(width: 10), const Text('Study Shield', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)), const Spacer(), const Text('Settings', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800))]),
-          const SizedBox(height: 14),
+          if (_status.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerRight, child: Text(_status, style: const TextStyle(fontSize: 12, color: C.muted)))),
+          const SizedBox(height: 10),
           _card(child: Row(children: [
             const MascotAvatar(size: 64), const SizedBox(width: 14),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -281,7 +319,6 @@ class _St extends ConsumerState<SettingsScreen> {
           _switchCard('sound', 'Sound', 'Focus music while studying'),
           if (_s!['sound'] != false) _soundPicker(),
           const SizedBox(height: 6),
-          BigButton(_busy ? 'Saving...' : 'Save Settings', _busy ? null : _save),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             TextButton(onPressed: locked ? null : _logout, child: const Text('Log out', style: TextStyle(color: C.muted))),
             TextButton(onPressed: locked ? null : () async {

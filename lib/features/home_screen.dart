@@ -85,8 +85,18 @@ class _Hm extends ConsumerState<HomeScreen> {
 
   Future<void> _strict(bool on) async {
     if (!on) return;
+    // Strict mode is PRO only: free users go to the Upgrade screen
+    if (!await userIsPro(ref)) {
+      if (mounted) context.push('/pro');
+      return;
+    }
     final err = await ref.read(timerProvider.notifier).enableStrict();
-    if (mounted && err != null) toast(context, err);
+    if (!mounted || err == null) return;
+    if (err == kProRequired) {
+      context.push('/pro');
+    } else {
+      toast(context, err);
+    }
   }
 
   @override
@@ -95,6 +105,16 @@ class _Hm extends ConsumerState<HomeScreen> {
       if (n != null) {
         ref.invalidate(achievementsProvider);
         context.push('/milestone');
+      }
+    });
+    ref.watch(isProProvider); // keeps the PRO status loaded, so the Strict toggle answers at once
+    ref.listen(timerNoticeProvider, (p, m) {
+      if (m == null) return;
+      ref.read(timerNoticeProvider.notifier).state = null;
+      if (m == kProRequired) {
+        context.push('/pro');
+      } else {
+        toast(context, m);
       }
     });
     final t = ref.watch(timerProvider);

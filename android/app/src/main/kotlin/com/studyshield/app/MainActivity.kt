@@ -87,6 +87,19 @@ class MainActivity : FlutterActivity() {
                     "isStrictLockOn" -> result.success(Store.focusOn(this) && Store.strict(this))
                     "checkPermission" -> result.success(check(call.argument<String>("type") ?: ""))
                     "openPermission" -> { openPermission(call.argument<String>("type") ?: ""); result.success(true) }
+                    "showGuide" -> {
+                        if (!Settings.canDrawOverlays(this)) {
+                            result.success(false)
+                        } else {
+                            val gi = Intent(this, GuideOverlayService::class.java)
+                                .putExtra("video", call.argument<String>("video") ?: "")
+                                .putExtra("title", call.argument<String>("title") ?: "Guide")
+                                .putStringArrayListExtra("steps", ArrayList(call.argument<List<String>>("steps") ?: emptyList()))
+                            startService(gi)
+                            result.success(true)
+                        }
+                    }
+                    "hideGuide" -> { stopService(Intent(this, GuideOverlayService::class.java)); result.success(true) }
                     "isSideloaded" -> result.success(isSideloaded())
                     "getUsageToday" -> {
                         val out = HashMap<String, Long>()
@@ -152,6 +165,11 @@ class MainActivity : FlutterActivity() {
             }
         }
         handleIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        stopService(Intent(this, GuideOverlayService::class.java))
     }
 
     override fun onNewIntent(intent: Intent) {

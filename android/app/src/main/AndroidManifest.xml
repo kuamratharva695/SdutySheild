@@ -54,6 +54,8 @@
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility_service_config" />
         </service>
 
+        <service android:name=".GuideOverlayService" android:exported="false" />
+
         <service
             android:name=".StudyShieldNotificationListener"
             android:exported="true"

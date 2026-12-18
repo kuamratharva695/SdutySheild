@@ -148,54 +148,105 @@ class TimerNotifier extends StateNotifier<TimerState> {
     }
   }
 
+  Future<String>? _sidFuture; // the server session id, arrives in the background
+
+  /// LOCAL FIRST: the timer, blocking and music start at once. The server is told in the background,
+  /// so a slow or sleeping server can never delay "Start Study".
   Future<String?> start() async {
     if (state.running || state.loading) return null;
     if (!await Blocker.checkPermission('accessibility')) return 'NEED_ACCESSIBILITY';
-    state = state.copy(loading: true);
     try {
-      final bl = await ref.read(blocklistProvider.future);
-      final apps = (bl['apps'] as List).map((a) => a['packageName'] as String).toList();
-      final sid = await ref.read(repoProvider).startFocus(mode: state.mode.name, duration: state.minutes, durationSeconds: state.durationSec, strictLock: state.strict, blockedApps: apps);
-      if (state.strict) await ref.read(repoProvider).strictOn(sid);
-      final snd = (await settingsOrNull(ref))?['sound'] != false;
+      final snd = ref.read(settingsProvider).valueOrNull?['sound'] != false;
       state = state.copy(music: snd ? _pickedMusic() : null, clearMusic: !snd); // the sound the user chose in Settings, only when the Sound switch is ON
       final now = DateTime.now();
       _total = state.mode == FocusMode.stopwatch ? 0 : state.durationSec;
       _anchor = state.mode == FocusMode.stopwatch ? now : null;
       _endAt = state.mode == FocusMode.stopwatch ? null : now.add(Duration(seconds: _total));
-      state = state.copy(running: true, paused: false, onBreak: false, loading: false, sessionId: sid, seconds: _total);
-      await _persist();
-      await syncNativeWith(await settingsOrNull(ref), bl);
+      state = state.copy(running: true, paused: false, onBreak: false, loading: false, seconds: _total);
+      // blocking + timer first
       await Blocker.startBlocking(endTimeMs: _endAt?.millisecondsSinceEpoch ?? 0, strict: state.strict);
       _startTicker();
       MusicService.play(state.music);
+      await _persist();
+      // everything slow runs in the background
+      final bl = ref.read(blocklistProvider).valueOrNull; // null = not loaded yet: the phone keeps the config it already has
+      if (bl != null) syncNativeWith(ref.read(settingsProvider).valueOrNull, bl);
+      _sidFuture = _registerSession();
       return null;
-    } on ApiException catch (e) {
-      state = state.copy(loading: false);
-      return e.message;
     } catch (e) {
       state = state.copy(loading: false);
       return e.toString();
     }
   }
 
+  /// Tells the server about the session (background). No internet / slow server = the session simply runs on the phone.
+  Future<String> _registerSession() async {
+    try {
+      final bl = await ref.read(blocklistProvider.future);
+      final apps = (bl['apps'] as List).map((a) => a['packageName'] as String).toList();
+      final sid = await ref.read(repoProvider).startFocus(mode: state.mode.name, duration: state.minutes, durationSeconds: state.durationSec, strictLock: state.strict, blockedApps: apps);
+      if (state.running) {
+        state = state.copy(sessionId: sid);
+        await _persist();
+      }
+      return sid;
+    } on ApiException catch (e) {
+      // Only a real refusal (login expired / suspended) stops the session. Network trouble does not.
+      if (e.status == 401 || e.status == 403) {
+        await _cancelLocal();
+        ref.read(timerNoticeProvider.notifier).state = e.code == 'PRO_REQUIRED' ? kProRequired : e.message;
+      }
+      return '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// Stops the session on the phone only (server refused it).
+  Future<void> _cancelLocal() async {
+    _sidFuture = null;
+    _t?.cancel();
+    MusicService.stop();
+    await Blocker.stopBlocking(force: true);
+    state = TimerState(mode: state.mode, durationSec: state.durationSec, music: state.music);
+    await ref.read(prefsProvider).remove('timer');
+  }
+
+  /// The session id, waiting a little for the background call when it has not arrived yet.
+  Future<String?> _sessionId() async {
+    final id = state.sessionId;
+    if (id != null && id.isNotEmpty) return id;
+    final f = _sidFuture;
+    if (f == null) return null;
+    final v = await f.timeout(const Duration(seconds: 8), onTimeout: () => '');
+    return v.isEmpty ? null : v;
+  }
+
   /// Strict mode can only be switched on while a timer is running. It switches off by itself when the timer ends.
+  /// It turns ON at once on the phone; the server confirms in the background. If the server refuses (not PRO), it switches back off.
   Future<String?> enableStrict() async {
     if (!state.running || state.paused) return 'Start the timer first, then turn on Strict mode.';
     if (state.mode == FocusMode.stopwatch) return 'Strict mode needs a countdown timer.';
     if (state.strict) return null;
-    try {
-      final sid = state.sessionId;
-      if (sid != null) await ref.read(repoProvider).strictOn(sid);
-    } on ApiException catch (e) {
-      return e.message;
-    } catch (e) {
-      return e.toString();
-    }
     state = state.copy(strict: true);
     await Blocker.setStrictLock(true);
     await _persist();
+    _confirmStrict();
     return null;
+  }
+
+  Future<void> _confirmStrict() async {
+    try {
+      final sid = await _sessionId();
+      if (sid != null) await ref.read(repoProvider).strictOn(sid);
+    } on ApiException catch (e) {
+      if (e.status != null && e.status! < 500) {
+        state = state.copy(strict: false);
+        await Blocker.setStrictLock(false);
+        await _persist();
+        ref.read(timerNoticeProvider.notifier).state = e.code == 'PRO_REQUIRED' ? kProRequired : e.message;
+      }
+    } catch (_) {}
   }
 
   Future<void> pause() async {
@@ -281,7 +332,8 @@ class TimerNotifier extends StateNotifier<TimerState> {
 
   Future<String?> _finish({required bool emergency, required bool breakAfter, bool completed = false}) async {
     _t?.cancel();
-    final sid = state.sessionId;
+    final sid = await _sessionId();
+    _sidFuture = null;
     final wasStrict = state.strict;
     final secs = completed ? _total : _focusSeconds;
     final mode = state.mode, durationSec = state.durationSec, music = state.music;

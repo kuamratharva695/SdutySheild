@@ -140,7 +140,7 @@ class _Wa extends ConsumerState<WidgetAddScreen> with WidgetsBindingObserver {
   void _next() {
     if (_went) return;
     _went = true;
-    context.go('/perm/restricted');
+    context.go('/perm/overlay');
   }
 
   Future<void> _add() async {
@@ -158,7 +158,7 @@ class _Wa extends ConsumerState<WidgetAddScreen> with WidgetsBindingObserver {
     final goal = (int.tryParse(('${ref.watch(onboardingProvider).valueOrNull?['studyGoal'] ?? '5 hr'}').split(' ').first) ?? 5).clamp(1, 12);
     final done = (goal / 2).ceil();
     return _phone(Padding(padding: const EdgeInsets.all(20), child: Align(alignment: Alignment.topLeft, child: Container(width: 150, height: 150, decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1F5A28), Color(0xFF0F2A14)])), child: Stack(children: [
-      Positioned(left: 12, top: 12, child: SizedBox(width: 66, height: 66, child: Stack(alignment: Alignment.center, children: [CircularProgressIndicator(value: done / goal, strokeWidth: 7, color: C.green, backgroundColor: Colors.white24), Column(mainAxisSize: MainAxisSize.min, children: [Text('${done}h', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)), Text('of ${goal}h', style: const TextStyle(fontSize: 9, color: C.muted))])]))),
+      Positioned(left: 12, top: 12, child: SizedBox(width: 84, height: 84, child: Stack(alignment: Alignment.center, children: [SizedBox.expand(child: CircularProgressIndicator(value: done / goal, strokeWidth: 5, color: C.green, backgroundColor: Colors.white24)), Column(mainAxisSize: MainAxisSize.min, children: [Text('${done}h', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, height: 1.1)), Text('of ${goal}h', style: const TextStyle(fontSize: 9, height: 1.1, color: C.muted))])]))),
       Positioned(right: 4, bottom: 0, child: Mascot(size: 76)),
       const Positioned(left: 12, bottom: 12, child: Text('Halfway!', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
     ])))));

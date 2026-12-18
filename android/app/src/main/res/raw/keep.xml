@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The guide videos are looked up by NAME at run time, so the release build must not remove them. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/guide_*" />

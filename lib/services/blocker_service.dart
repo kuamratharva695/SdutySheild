@@ -55,6 +55,22 @@ class Blocker {
     }).toList();
   }
 
+  /// Small floating video/steps window on top of Android Settings (needs "Display over other apps").
+  /// [video] = file name (without .mp4) in android/app/src/main/res/raw. If the file is missing, only the steps are shown.
+  static Future<bool> showGuide({required String video, required String title, required List<String> steps}) async {
+    try {
+      return await _c.invokeMethod<bool>('showGuide', {'video': video, 'title': title, 'steps': steps}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> hideGuide() async {
+    try {
+      await _c.invokeMethod('hideGuide');
+    } catch (_) {}
+  }
+
   static Future<bool> startBlocking({required int endTimeMs, required bool strict}) async =>
       await _c.invokeMethod<bool>('startBlocking', {'endTime': endTimeMs, 'strict': strict}) ?? false;
 

@@ -42,8 +42,9 @@ flutter_launcher_icons:
   android: "launcher_icon"
   ios: false
   image_path: "assets/images/logo.png"
-  adaptive_icon_background: "#FFFFFF"
-  adaptive_icon_foreground: "assets/images/backgroundlogo.png"
+  # App icon = the BLACK-background logo (logo.png). The transparent logo (splash.png) is only for inside the app.
+  adaptive_icon_background: "#000000"
+  adaptive_icon_foreground: "assets/images/logo.png"
 
 flutter:
   uses-material-design: true
@@ -54,7 +55,7 @@ flutter:
     - assets/audio/brown.mp3
     - assets/audio/white.mp3
     - assets/images/logo.png
-    - assets/images/backgroundlogo.png
+    - assets/images/splash.png
     - assets/images/gift_box.png
     - assets/images/brand_x.png
     - assets/images/brand_chatgpt.png

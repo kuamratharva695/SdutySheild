@@ -52,7 +52,10 @@ class _PermissionWizardScreenState extends State<PermissionWizardScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refresh();
+    if (state == AppLifecycleState.resumed) {
+      Blocker.hideGuide();
+      _refresh();
+    }
   }
 
   Future<void> _refresh() async {
@@ -72,7 +75,7 @@ class _PermissionWizardScreenState extends State<PermissionWizardScreen>
   }
 
   Future<void> _allow(String type) async {
-    await Blocker.openPermission(type);
+    await _openWithGuide(type);
   }
 
   @override
@@ -110,7 +113,7 @@ class _PermissionWizardScreenState extends State<PermissionWizardScreen>
                             children: [
                               const ListTile(title: Text('App Info -> ⋮ -> Allow restricted settings')),
                               TextButton(
-                                onPressed: () => Blocker.openPermission('appInfo'),
+                                onPressed: () => _openWithGuide('restricted', open: 'appInfo'),
                                 child: const Text('Open App Info'),
                               ),
                             ],
@@ -154,6 +157,31 @@ class _PermissionWizardScreenState extends State<PermissionWizardScreen>
       };
 }
 
+/// Floating guide shown on top of Android Settings: small looping video (res/raw/<video>.mp4) + the exact taps.
+/// Key = permission type. If the video file is not added yet, only the steps are shown.
+class _Guide {
+  final String video, title;
+  final List<String> steps;
+  const _Guide(this.video, this.title, this.steps);
+}
+
+const _guides = <String, _Guide>{
+  'restricted': _Guide('guide_restricted', 'App info', ['Tap the 3 dots (top right)', 'Tap "Allow restricted settings"', 'Confirm, then come back']),
+  'oemAutostart': _Guide('guide_autostart', 'Auto-start', ['Find "Study Shield" in the list', 'Turn the switch ON', 'Come back']),
+  'battery': _Guide('guide_battery', 'Background access', ['Tap "Allow" on the pop-up', 'Come back']),
+  'accessibility': _Guide('guide_accessibility', 'Accessibility', ['Tap "Downloaded apps"', 'Tap "Study Shield Blocker"', 'Turn it ON and tap "Allow"']),
+  'usage': _Guide('guide_usage', 'Usage access', ['Tap "Study Shield"', 'Turn "Permit usage access" ON', 'Come back']),
+  'notificationListener': _Guide('guide_notifications', 'Notification access', ['Tap "Study Shield"', 'Turn it ON and tap "Allow"', 'Come back']),
+};
+
+/// Shows the floating guide (when allowed) and then opens the Android page.
+/// [perm] = permission type, [open] = what to open (the same, or 'appInfo' for restricted settings).
+Future<void> _openWithGuide(String perm, {String? open}) async {
+  final g = _guides[perm];
+  if (g != null) await Blocker.showGuide(video: g.video, title: g.title, steps: g.steps);
+  await Blocker.openPermission(open ?? perm);
+}
+
 class _Step {
   final List<List<Object>> bubble;
   final String row, perm, next, why, foot;
@@ -161,13 +189,13 @@ class _Step {
 }
 
 const _steps = <String, _Step>{
+  'overlay': _Step([['First, allow ', false], ['display over other apps', true], [' so I can show you a small video guide on the next steps.', false]], 'Display over other apps', 'overlay', '/perm/restricted', 'This lets Study Shield show a small help video on top of Android Settings, and later the Blocked screen on top of distracting apps.', 'dpiit'),
   // FIRST step: unlock "restricted settings" in App info (Android greys out Accessibility / notification access for apps installed from a file)
   'restricted': _Step([['First, ', false], ['unlock restricted settings', true], [' so Android lets Study Shield work.', false]], 'Open App Info', 'restricted', '/perm/autostart', 'Android hides some switches (Accessibility, notification access) for apps installed from a file. Open App info, tap the 3 dots and choose Allow restricted settings.', 'privacy'),
   'autostart': _Step([['To keep ', false], ['Study Shield running', true], [' in the background, allow auto-start.', false]], 'Auto-start permission', 'oemAutostart', '/perm/background', 'Auto-start lets Study Shield start again after a restart, so your focus timer and blocking keep working.', 'privacy'),
   'background': _Step([['To keep the ', false], ['focus timer', true], [' running, we need background access.', false]], 'Background permission', 'battery', '/perm/accessibility', 'Background access stops Android from killing your focus timer.', 'privacy'),
   'accessibility': _Step([['To ', false], ['block distracting apps', true], [', we need accessibility access.', false]], 'Accessibility permission', 'accessibility', '/perm/usage', 'Accessibility lets Study Shield detect a blocked app, Reels/Shorts and protect Settings during Strict mode. It never reads your messages or passwords.', 'privacy'),
-  'usage': _Step([['To ', false], ['find your distracting apps', true], [', we need usage access.', false]], 'Usage permission', 'usage', '/perm/overlay', 'Usage access lets Study Shield see which app is open, so it can block distracting apps and apply daily limits.', 'google'),
-  'overlay': _Step([['Blocking distracting apps', true], [' requires permission to display over other apps.', false]], 'Display over other apps', 'overlay', '/perm/notifylistener', 'This permission shows the Blocked screen on top of a distracting app.', 'dpiit'),
+  'usage': _Step([['To ', false], ['find your distracting apps', true], [', we need usage access.', false]], 'Usage permission', 'usage', '/perm/notifylistener', 'Usage access lets Study Shield see which app is open, so it can block distracting apps and apply daily limits.', 'google'),
   'notifylistener': _Step([['To ', false], ['silence distracting notifications', true], [', we need device & app notifications access.', false]], 'Device & app notifications', 'notificationListener', '/gift', 'Device & app notifications access lets Study Shield hide notifications of the apps you block while you study. It only reads which app sent a notification to hide it.', 'privacy'),
 };
 
@@ -208,13 +236,17 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     _poll?.cancel();
+    Blocker.hideGuide();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState st) {
-    if (st == AppLifecycleState.resumed) _onResume();
+    if (st == AppLifecycleState.resumed) {
+      Blocker.hideGuide(); // back in the app: the floating guide is not needed any more
+      _onResume();
+    }
   }
 
   static const _allPerms = ['restricted', 'oemAutostart', 'battery', 'accessibility', 'usage', 'overlay', 'notificationListener', 'notifications'];
@@ -305,7 +337,8 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
   Future<void> _allow() async {
     _opened = true;
     // Opens this app's own permission page directly (works on every phone brand).
-    await Blocker.openPermission(s.perm == 'restricted' ? 'appInfo' : s.perm); // this app's App info page
+    // floating video guide on top of Settings, then this app's own permission / App info page
+    await _openWithGuide(s.perm, open: s.perm == 'restricted' ? 'appInfo' : null);
   }
 
   void _fix() => context.push('/perm/fix');

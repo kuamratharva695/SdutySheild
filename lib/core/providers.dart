@@ -142,6 +142,24 @@ final subscriptionProvider = FutureProvider.autoDispose((ref) => ref.read(paymen
 final installedAppsProvider = FutureProvider<List<AppInfo>>((ref) => Blocker.getInstalledApps());
 final isProProvider = Provider.autoDispose<bool>((ref) => ref.watch(subscriptionProvider).valueOrNull?['isPro'] == true);
 
+/// Error text the server / timer returns when a FREE user tries a PRO-only feature (Strict mode). The UI then opens the Upgrade screen.
+const kProRequired = 'PRO_REQUIRED';
+
+/// Message from a background step of the timer (for example the server refused Strict mode after it was switched on).
+/// Home / Settings show it as a toast, or open the Upgrade screen when it is [kProRequired].
+final timerNoticeProvider = StateProvider<String?>((ref) => null);
+
+/// Waits for the subscription check, so a PRO user is never sent to the Upgrade screen by mistake.
+Future<bool> userIsPro(WidgetRef ref) async {
+  final cur = ref.read(subscriptionProvider).valueOrNull; // already loaded: answer at once, no waiting
+  if (cur != null) return cur['isPro'] == true;
+  try {
+    return (await ref.read(subscriptionProvider.future))['isPro'] == true;
+  } catch (_) {
+    return false;
+  }
+}
+
 class BlocklistNotifier extends AsyncNotifier<Map<String, dynamic>> {
   @override
   Future<Map<String, dynamic>> build() async {

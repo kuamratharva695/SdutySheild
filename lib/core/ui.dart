@@ -10,7 +10,7 @@ class Mascot extends StatelessWidget {
   final double size;
   const Mascot({super.key, this.size = 120});
   @override
-  Widget build(BuildContext context) => Image.asset('assets/images/backgroundlogo.png', width: size, height: size, fit: BoxFit.contain, semanticLabel: 'Study Shield mascot');
+  Widget build(BuildContext context) => Image.asset('assets/images/splash.png', width: size, height: size, fit: BoxFit.contain, semanticLabel: 'Study Shield mascot');
 }
 
 class MascotAvatar extends StatelessWidget {

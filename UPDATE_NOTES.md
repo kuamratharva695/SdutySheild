@@ -21,11 +21,11 @@ Flutter yahan compile nahi kiya gaya: flutter pub get, flutter analyze, phir bui
 - Android 13 se pehle wale phone me kuch restricted nahi hota, wahan ye step turant aage badh jayega.
 - Files: lib/features/perm_screens.dart, android/app/src/main/kotlin/com/studyshield/app/MainActivity.kt
 
-## Transparent logo (backgroundlogo.png)
-- lib/core/ui.dart: app ke andar jahan mascot/logo dikhta hai (splash, radar, login, permission screens, settings, achievements...) ab assets/images/backgroundlogo.png use hota hai.
-- pubspec.yaml: backgroundlogo.png assets me add, launcher icon ka adaptive foreground bhi usi se.
+## Transparent logo (splash.png)
+- lib/core/ui.dart: app ke andar jahan mascot/logo dikhta hai (splash, radar, login, permission screens, settings, achievements...) ab assets/images/splash.png use hota hai.
+- pubspec.yaml: splash.png assets me add, launcher icon ka adaptive foreground bhi usi se.
 - NATIVE screens (blocked screen, strict screen, home-screen widget, Android splash) ye file nahi, android/app/src/main/res/drawable/logo.png use karte hain.
-  Un sab me bhi transparent logo ke liye: backgroundlogo.png ko copy karke android/app/src/main/res/drawable/logo.png ki jagah rakh do (same naam logo.png).
+  Un sab me bhi transparent logo ke liye: splash.png ko copy karke android/app/src/main/res/drawable/logo.png ki jagah rakh do (same naam logo.png).
 - Launcher icon badalne ke liye: flutter pub run flutter_launcher_icons
 
 ## Permissions save (nayi)

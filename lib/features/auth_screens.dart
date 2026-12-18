@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../core/network/api_service.dart';
 import '../core/providers.dart';
 import '../core/theme/app_theme.dart';
 import '../core/ui.dart';
@@ -43,6 +44,7 @@ class _Sp extends ConsumerState<SplashScreen> with SingleTickerProviderStateMixi
     var ok = await ref.read(authProvider.notifier).restore();
     if (!ok) ok = await ref.read(authProvider.notifier).autoLogin(); // reinstall: find the old account by itself, no set-up again
     if (!mounted) return;
+    if (!ok && ref.read(prefsProvider).getBool('suspended') == true) return context.go('/suspended'); // admin suspended this ID
     ok ? await goAfterAuth(context, ref) : context.go('/radar');
   }
 
@@ -107,6 +109,7 @@ class _Rd extends ConsumerState<RadarScreen> with SingleTickerProviderStateMixin
     } catch (e) {
       if (!mounted) return;
       Navigator.of(context).pop();
+      if (e is ApiException && e.code == 'SUSPENDED') return context.go('/suspended');
       toast(context, e.toString());
     }
   }
@@ -235,7 +238,11 @@ class _Em extends ConsumerState<EmailAuthScreen> {
       _signup ? await a.register(_n.text.trim(), e, p) : await a.login(e, p);
       if (mounted) await goAfterAuth(context, ref);
     } catch (x) {
-      if (mounted) toast(context, x.toString());
+      if (mounted && x is ApiException && x.code == 'SUSPENDED') {
+        context.go('/suspended');
+      } else if (mounted) {
+        toast(context, x.toString());
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -257,5 +264,31 @@ class _Em extends ConsumerState<EmailAuthScreen> {
           BigButton(_busy ? 'Please wait...' : (_signup ? 'Sign up' : 'Login'), _busy ? null : _go),
           TextButton(onPressed: () => setState(() => _signup = !_signup), child: Text(_signup ? 'Already have an account? Login' : 'New here? Create account')),
         ])),
+      );
+}
+
+/// Shown when the admin has suspended this Gmail / account.
+class SuspendedScreen extends ConsumerWidget {
+  const SuspendedScreen({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => PopScope(
+        canPop: false,
+        child: Scaffold(
+          body: AppBg(plain: true, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 28), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            const Mascot(size: 110),
+            const SizedBox(height: 26),
+            const Icon(Icons.block, size: 54, color: Color(0xFFFF6B6B)),
+            const SizedBox(height: 14),
+            const Text('Your ID is suspended', textAlign: TextAlign.center, style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 10),
+            const Text('This account cannot use Study Shield right now. If you think this is a mistake, please contact support.', textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 15, height: 1.4)),
+            const SizedBox(height: 30),
+            BigButton('Use another account', () async {
+              await ref.read(prefsProvider).remove('suspended');
+              await ref.read(authProvider.notifier).logout(anotherGmail: true);
+              if (context.mounted) context.go('/radar');
+            }, kind: 1),
+          ]))),
+        ),
       );
 }

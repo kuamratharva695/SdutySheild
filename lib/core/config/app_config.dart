@@ -20,5 +20,5 @@ const List<Map<String, String>> kMusic = [
 
 /// Paywall reviews. REPLACE with real user reviews before release.
 const List<Map<String, String>> kTestimonials = [
-  {'name': 'Sri Chaitanya', 'text': 'This app is such a gem it will not upset you, trust me I upgraded to their pro plan and absolutely love using it. Thank u so much'},
+  {'name': 'anik78753@gmail.com', 'text': 'This app is such a gem it will not upset you, trust me I upgraded to their pro plan and absolutely love using it. Thank u so much'},
 ];

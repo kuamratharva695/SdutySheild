@@ -72,6 +72,14 @@ class MainActivity : FlutterActivity() {
                     }
                     "isBlockingActive" -> result.success(Store.focusOn(this))
                     "getForegroundApp" -> result.success(Store.foregroundApp(this))
+                    "keepScreenOn" -> {
+                        if (call.argument<Boolean>("on") == true) {
+                            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                        result.success(null)
+                    }
                     "setStrictLock" -> {
                         Store.p(this).edit().putBoolean("strict", call.argument<Boolean>("on") ?: false).apply()
                         result.success(true)

@@ -5,7 +5,8 @@ import '../config/env.dart';
 class ApiException implements Exception {
   final String message;
   final int? status;
-  ApiException(this.message, [this.status]);
+  final String? code; // e.g. 'SUSPENDED' (sent by the server)
+  ApiException(this.message, [this.status, this.code]);
   @override
   String toString() => message;
 }
@@ -34,6 +35,12 @@ class RealApiService implements ApiService {
       h.next(o);
     }, onError: (e, h) {
       if (e.response?.statusCode == 401) prefs.remove('token');
+      // Admin suspended this user: forget the login and remember it, so the app can show "Your ID is suspended".
+      final body = e.response?.data;
+      if (e.response?.statusCode == 403 && body is Map && body['code'] == 'SUSPENDED') {
+        prefs.remove('token');
+        prefs.setBool('suspended', true);
+      }
       h.next(e);
     }));
   }
@@ -45,12 +52,14 @@ class RealApiService implements ApiService {
     } on DioException catch (e) {
       final d = e.response?.data;
       String msg = 'Network error. Check internet / API_BASE_URL.';
+      String? code;
       if (d is Map) {
         msg = (d['message'] ?? d['error'] ?? msg).toString();
+        code = d['code']?.toString();
       } else if (e.response != null) {
         msg = 'Server error (${e.response!.statusCode})';
       }
-      throw ApiException(msg, e.response?.statusCode);
+      throw ApiException(msg, e.response?.statusCode, code);
     }
   }
 

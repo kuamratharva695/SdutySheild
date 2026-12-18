@@ -58,6 +58,8 @@ class Blocker {
   static Future<bool> startBlocking({required int endTimeMs, required bool strict}) async =>
       await _c.invokeMethod<bool>('startBlocking', {'endTime': endTimeMs, 'strict': strict}) ?? false;
 
+  static Future<void> keepScreenOn(bool on) => _c.invokeMethod('keepScreenOn', {'on': on});
+
   /// force=true is used only on natural completion / emergency unlock.
   static Future<bool> stopBlocking({bool force = false}) async => await _c.invokeMethod<bool>('stopBlocking', {'force': force}) ?? false;
   static Future<bool> isBlockingActive() async => await _c.invokeMethod<bool>('isBlockingActive') ?? false;

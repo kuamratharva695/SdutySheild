@@ -1,6 +1,6 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../core/restricted_guide.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -162,7 +162,7 @@ class _Step {
 
 const _steps = <String, _Step>{
   // FIRST step: unlock "restricted settings" in App info (Android greys out Accessibility / notification access for apps installed from a file)
-  'restricted': _Step([['First, ', false], ['unlock restricted settings', true], [' so Android lets Study Shield work.', false]], 'Restricted settings', 'restricted', '/perm/autostart', 'Android hides some switches (Accessibility, notification access) for apps installed from a file. Open App info, tap the 3 dots and choose Allow restricted settings.', 'privacy'),
+  'restricted': _Step([['First, ', false], ['unlock restricted settings', true], [' so Android lets Study Shield work.', false]], 'Open App Info', 'restricted', '/perm/autostart', 'Android hides some switches (Accessibility, notification access) for apps installed from a file. Open App info, tap the 3 dots and choose Allow restricted settings.', 'privacy'),
   'autostart': _Step([['To keep ', false], ['Study Shield running', true], [' in the background, allow auto-start.', false]], 'Auto-start permission', 'oemAutostart', '/perm/background', 'Auto-start lets Study Shield start again after a restart, so your focus timer and blocking keep working.', 'privacy'),
   'background': _Step([['To keep the ', false], ['focus timer', true], [' running, we need background access.', false]], 'Background permission', 'battery', '/perm/accessibility', 'Background access stops Android from killing your focus timer.', 'privacy'),
   'accessibility': _Step([['To ', false], ['block distracting apps', true], [', we need accessibility access.', false]], 'Accessibility permission', 'accessibility', '/perm/usage', 'Accessibility lets Study Shield detect a blocked app, Reels/Shorts and protect Settings during Strict mode. It never reads your messages or passwords.', 'privacy'),
@@ -180,7 +180,7 @@ class PermStepScreen extends StatefulWidget {
 
 class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
   _Step get s => _steps[widget.step]!;
-  bool _ok = false, _sideload = false, _opened = false, _guided = false, _went = false;
+  bool _saved = false, _ok = false, _sideload = false, _opened = false, _guided = false, _went = false;
   Timer? _poll;
   static const _titles = {
     'restricted': 'Allow restricted settings in App info',
@@ -196,6 +196,7 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _restoreSaved();
     _check();
     Blocker.isSideloaded().then((v) {
       if (mounted) setState(() => _sideload = v);
@@ -216,28 +217,53 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
     if (st == AppLifecycleState.resumed) _onResume();
   }
 
+  static const _allPerms = ['restricted', 'oemAutostart', 'battery', 'accessibility', 'usage', 'overlay', 'notificationListener', 'notifications'];
+
+  /// Saves what the user has allowed to the server (same Gmail later = not asked again).
+  Future<void> _savePerms() async {
+    try {
+      final granted = <String>[];
+      for (final p in _allPerms) {
+        if (await Blocker.checkPermission(p)) granted.add(p);
+      }
+      await ProviderScope.containerOf(context, listen: false).read(repoProvider).savePermissions(granted);
+    } catch (_) {}
+  }
+
+  /// Auto-start cannot be read from Android. If the server remembers that this Gmail allowed it, count it as done.
+  Future<void> _restoreSaved() async {
+    if (widget.step != 'autostart') return;
+    try {
+      final saved = await ProviderScope.containerOf(context, listen: false).read(repoProvider).savedPermissions();
+      if (saved.contains('oemAutostart')) {
+        await Blocker.setOemAutostartEnabled(true);
+        await _check();
+      }
+    } catch (_) {}
+  }
+
   /// Back from Android settings: re-check right away. If still not allowed on Accessibility, open the guided fix once.
   Future<void> _onResume() async {
     // Auto-start cannot be read from Android: once the user has been to its page and comes back, count it as done.
     if (widget.step == 'autostart' && _opened) await Blocker.setOemAutostartEnabled(true);
-    if (widget.step == 'restricted' && _opened) await (await SharedPreferences.getInstance()).setBool('restricted_done', true);
     await _check();
     if (!mounted || _ok || !_opened || _guided || widget.step != 'accessibility') return;
     _guided = true;
     _fix();
   }
 
-  /// Done when the user has opened App info and come back, or when the app was not installed from a file (nothing is restricted then).
-  Future<bool> _restrictedDone() async {
-    final p = await SharedPreferences.getInstance();
-    return p.getBool('restricted_done') == true || !await Blocker.isSideloaded();
-  }
+  /// Done ONLY when Android says restricted settings are allowed (checked in the native code). Nothing is stored, so it never skips by itself.
+  Future<bool> _restrictedDone() => Blocker.checkPermission('restricted');
 
   Future<void> _check() async {
     if (!mounted || _went) return;
     final ok = s.perm == 'restricted' ? await _restrictedDone() : await Blocker.checkPermission(s.perm);
     if (!mounted || _went) return;
     if (ok != _ok) setState(() => _ok = ok);
+    if (ok && !_saved) {
+      _saved = true;
+      _savePerms();
+    }
     if (ok) _advance();
   }
 
@@ -294,7 +320,7 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
         Row(children: [
           Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: (idx + 1) / _steps.length * .9, minHeight: 8, backgroundColor: const Color(0xFF2A2B2C), color: const Color(0xFF7ED957)))),
           const VoiceToggle(),
-          TextButton(onPressed: _continue, child: const Text('Skip', style: TextStyle(color: C.muted))),
+          if (!unlockStep) TextButton(onPressed: _continue, child: const Text('Skip', style: TextStyle(color: C.muted))),
         ]),
         Spacer(flex: unlockStep ? 1 : 3),
         Row(children: [const MascotAvatar(size: 64), const SizedBox(width: 10), Expanded(child: Bubble(s.bubble, fs: 17))]),
@@ -304,11 +330,10 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
           ConstrainedBox(constraints: const BoxConstraints(minWidth: 108), child: FilledButton(
             onPressed: _ok ? null : (unlockStep ? _allow : _sheet),
             style: FilledButton.styleFrom(minimumSize: const Size(108, 46), padding: const EdgeInsets.symmetric(horizontal: 18), tapTargetSize: MaterialTapTargetSize.shrinkWrap, backgroundColor: const Color(0xFFF6FFF0), foregroundColor: C.ink, disabledBackgroundColor: C.ok, disabledForegroundColor: C.ink),
-            child: FittedBox(fit: BoxFit.scaleDown, child: Text(_ok ? (unlockStep ? 'Done ✓' : 'Allowed ✓') : (unlockStep ? 'Open App Info' : 'Allow'), maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(_ok ? 'Allowed ✓' : 'Allow', maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
           )),
         ])),
         if (unlockStep && !_ok) const Padding(padding: EdgeInsets.only(top: 14), child: RestrictedGuide()),
-        if (unlockStep && !_ok) TextButton(onPressed: () async { await (await SharedPreferences.getInstance()).setBool('restricted_done', true); await _check(); }, child: const Text('I have already allowed it', style: TextStyle(color: Color(0xFF7ED957)))),
         if (_ok) Padding(padding: const EdgeInsets.only(top: 14), child: BigButton('Continue →', _continue, kind: 1)),
         if (restricted && _sideload && !_ok) Container(
           margin: const EdgeInsets.only(top: 12), padding: const EdgeInsets.all(14),
@@ -506,48 +531,118 @@ class PopupGuideScreen extends StatelessWidget {
   }
 }
 
-// Gift box: only the wobbling transparent gift, tap anywhere to claim (saved on backend)
+// ---------- Gift flow ----------
+// 1) small gift wobbles ("Tap to open")  2) box shakes, lid pops open  3) the Rs.1 offer card rises out  4) the PRO offer screen (/pro)
+double _gi(double t, double a, double b) => ((t - a) / (b - a)).clamp(0.0, 1.0).toDouble();
+double _lerp(double a, double b, double t) => a + (b - a) * t;
+
 class GiftScreen extends ConsumerStatefulWidget {
   const GiftScreen({super.key});
   @override
   ConsumerState<GiftScreen> createState() => _Gf();
 }
 
-class _Gf extends ConsumerState<GiftScreen> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..repeat(reverse: true);
-  bool _busy = false;
+class _Gf extends ConsumerState<GiftScreen> with TickerProviderStateMixin {
+  late final AnimationController _wob = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..repeat(reverse: true);
+  late final AnimationController _open = AnimationController(vsync: this, duration: const Duration(milliseconds: 3400));
+  bool _busy = false, _opened = false;
+
   @override
   void initState() {
     super.initState();
     ref.read(repoProvider).giftStatus().then((g) {
-      if (g['claimed'] == true && mounted) context.go('/pro');
+      if (g['claimed'] == true && mounted && !_busy) context.go('/pro');
     }).catchError((_) {});
   }
 
   @override
   void dispose() {
-    _c.dispose();
+    _wob.dispose();
+    _open.dispose();
     super.dispose();
   }
 
-  Future<void> _claim() async {
+  Future<void> _tap() async {
     if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      await ref.read(repoProvider).claimGift();
-      if (mounted) context.go('/pro');
-    } catch (e) {
-      if (mounted) toast(context, e.toString());
-      setState(() => _busy = false);
+    _busy = true;
+    // the claim is saved on the server while the box opens; an error is handled when the animation ends
+    final claim = ref.read(repoProvider).claimGift().then<Object?>((_) => null, onError: (Object e) => e);
+    _wob.stop();
+    setState(() => _opened = true);
+    HapticFeedback.mediumImpact();
+    await _open.forward();
+    final err = await claim;
+    if (!mounted) return;
+    if (err != null) {
+      toast(context, err.toString());
+      _open.reset();
+      setState(() {
+        _opened = false;
+        _busy = false;
+      });
+      _wob.repeat(reverse: true);
+      return;
     }
+    await Future.delayed(const Duration(milliseconds: 900));
+    if (mounted) context.go('/pro');
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        body: AppBg(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _claim, child: Center(child: AnimatedBuilder(
-          animation: _c,
-          builder: (_, child) => Transform.rotate(angle: (_c.value - .5) * .17, child: Transform.scale(scale: 1 + _c.value * .05, child: child)),
-          child: Image.asset('assets/images/gift_box.png', fit: BoxFit.contain, semanticLabel: 'Gift box, tap to open'),
-        )))),
+  /// The gift picture is cut in two: lid = top 41%, body = bottom 59%.
+  Widget _part(double gw, double gh, bool lid) => SizedBox(
+        width: gw, height: gh * (lid ? .41 : .59),
+        child: ClipRect(child: OverflowBox(
+          alignment: lid ? Alignment.topCenter : Alignment.bottomCenter, minWidth: gw, maxWidth: gw, minHeight: gh, maxHeight: gh,
+          child: Image.asset('assets/images/gift_box.png', width: gw, height: gh, fit: BoxFit.fill, semanticLabel: 'Gift box'),
+        )),
       );
+
+  Widget _offerCard() => Container(
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFFE35A), Color(0xFFFFB800)]), boxShadow: const [BoxShadow(color: Color(0x73FFD400), blurRadius: 26, offset: Offset(0, 8))]),
+        child: const FittedBox(fit: BoxFit.scaleDown, child: Padding(padding: EdgeInsets.all(6), child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('STUDY SHIELD PRO', style: TextStyle(color: Color(0xFF2B2200), fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .5)),
+          Text('₹1', style: TextStyle(color: Color(0xFF2B2200), fontSize: 32, height: 1.1, fontWeight: FontWeight.w800)),
+          Text('FOR 1 MONTH', style: TextStyle(color: Color(0xFF2B2200), fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .5)),
+        ]))),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final w = MediaQuery.of(context).size.width;
+    final gw = (w * .46).clamp(120.0, 200.0).toDouble(); // smaller than before
+    final gh = gw * 844 / 778;
+    final bw = gw * 1.6, bh = gh * 2.0;
+    return Scaffold(
+      body: AppBg(child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _opened ? null : _tap,
+        child: AnimatedBuilder(
+          animation: Listenable.merge([_wob, _open]),
+          builder: (_, __) {
+            final t = _open.value;
+            final angle = !_opened ? (_wob.value - .5) * .17 : (t < .32 ? math.sin(t / .32 * math.pi * 7) * .15 : 0.0);
+            final scale = !_opened ? 1 + _wob.value * .05 : 1.0;
+            final lid = Curves.easeOutBack.transform(_gi(t, .30, .52));
+            final lidFade = (1 - _gi(t, .62, .82)).clamp(0.0, 1.0).toDouble();
+            final card = Curves.easeOutCubic.transform(_gi(t, .46, .82));
+            final spark = _gi(t, .34, .5);
+            final bodyH = gh * .59, cardW = gw * .97, cardH = gw * .6;
+            final cardBottom = _lerp(bodyH - cardH - 6, bodyH + gh * .22, card);
+            final left = (bw - gw) / 2;
+            final label = !_opened ? 'Tap to open' : (t < .5 ? 'Something is inside...' : 'You unlocked an offer!');
+            Widget star(double l, double tp, double sz) => Positioned(left: l, top: tp, child: Opacity(opacity: spark, child: Text('✦', style: TextStyle(color: C.gold, fontSize: sz))));
+            return Stack(children: [
+              Align(alignment: Alignment.topCenter, child: Padding(padding: const EdgeInsets.only(top: 34), child: Text(_opened && t >= .5 ? 'Your gift' : 'A gift for you', style: const TextStyle(fontSize: 14, color: C.muted)))),
+              Align(alignment: const Alignment(0, -.2), child: Transform.scale(scale: scale, child: Transform.rotate(angle: angle, alignment: Alignment.bottomCenter, child: SizedBox(width: bw, height: bh, child: Stack(clipBehavior: Clip.none, children: [
+                star(bw * .06, bh * .26, 15), star(bw * .86, bh * .2, 15), star(bw * .78, bh * .34, 11), star(bw * .16, bh * .38, 11),
+                Positioned(bottom: cardBottom, left: (bw - cardW) / 2, width: cardW, height: cardH, child: Opacity(opacity: _gi(t, .44, .52), child: _offerCard())),
+                Positioned(bottom: 0, left: left, child: _part(gw, gh, false)),
+                Positioned(bottom: bodyH, left: left, child: Opacity(opacity: lidFade, child: Transform.translate(offset: Offset(gw * .274 * lid, -gh * .43 * lid), child: Transform.rotate(angle: 24 * math.pi / 180 * lid, alignment: Alignment.bottomLeft, child: _part(gw, gh, true))))),
+              ]))))),
+              Align(alignment: const Alignment(0, .74), child: AnimatedSwitcher(duration: const Duration(milliseconds: 300), child: Text(label, key: ValueKey(label), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)))),
+            ]);
+          },
+        ),
+      )),
+    );
+  }
 }

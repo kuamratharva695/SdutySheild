@@ -37,4 +37,6 @@ class Endpoints {
   static const giftStatus = '/gift/status';
   static const catalog = '/blocklist/catalog';
   static const subCancel = '/subscription/cancel';
+  static const redeem = '/redeem/apply';
+  static const permissions = '/user/permissions';
 }

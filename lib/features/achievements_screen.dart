@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
@@ -54,18 +53,11 @@ class AchievementsScreen extends ConsumerWidget {
             Row(children: [const MascotAvatar(size: 56), const SizedBox(width: 10), const Text('Study Shield', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700))]),
             const SizedBox(height: 16),
             Text('${ref.watch(authProvider)?['name'] ?? ''}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
-            Text('${ref.watch(authProvider)?['email'] ?? ''}'.contains('guest.studylock.app') ? 'Guest account' : '${ref.watch(authProvider)?['email'] ?? ''}', style: const TextStyle(color: C.muted)),
+            Row(children: [
+              Flexible(child: Text('${ref.watch(authProvider)?['email'] ?? ''}'.contains('guest.studylock.app') ? 'Guest account' : '${ref.watch(authProvider)?['email'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.muted))),
+              if (ref.watch(isProProvider)) ...[const SizedBox(width: 8), const ProDiamond(size: 19)], // golden glowing diamond = PRO is active
+            ]),
             if (ref.watch(authProvider)?['createdAt'] != null) Text('Focusing since ${DateFormat('MMM, yyyy').format(DateTime.parse('${ref.watch(authProvider)?['createdAt']}').toLocal())}', style: const TextStyle(color: C.muted)),
-            if (!ref.watch(isProProvider)) Container(margin: const EdgeInsets.only(top: 14), padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22)), child: Row(children: [
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [const Text('Study Shield', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)), const SizedBox(width: 8), Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2), decoration: BoxDecoration(color: C.gold, borderRadius: BorderRadius.circular(12)), child: const Text('PRO', style: TextStyle(color: Color(0xFF2B2200), fontWeight: FontWeight.w800)))]),
-                const SizedBox(height: 8),
-                const Text('Unlock 2x focus with strict mode and more features.', style: TextStyle(fontSize: 15, height: 1.3)),
-                const SizedBox(height: 10),
-                InkWell(onTap: () => context.push('/pro'), child: const Text('Upgrade to Pro', style: TextStyle(color: C.green, fontSize: 16, fontWeight: FontWeight.w600, decoration: TextDecoration.underline))),
-              ])),
-              const Mascot(size: 84),
-            ])),
             const SizedBox(height: 14),
             const Row(children: [Icon(Icons.emoji_events, color: C.gold, size: 36), SizedBox(width: 10), Text('Achievements', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700))]),
             const SizedBox(height: 14),

@@ -16,7 +16,7 @@ Widget _phone(Widget child) => Container(
       child: ClipRRect(borderRadius: BorderRadius.circular(34), child: child),
     );
 
-/// Three animated intro slides: Shorts/Reels, Notifications, Home-screen widget.
+/// Two animated intro slides: Shorts/Reels, Notifications. The home-screen widget has its own screen (WidgetAddScreen).
 class SlideScreen extends ConsumerStatefulWidget {
   final int index;
   const SlideScreen({super.key, required this.index});
@@ -42,7 +42,7 @@ class _Sl extends ConsumerState<SlideScreen> with SingleTickerProviderStateMixin
     super.dispose();
   }
 
-  void _next() => context.go(widget.index >= 2 ? '/perm/restricted' : '/slides/${widget.index + 1}');
+  void _next() => context.go(widget.index >= 1 ? '/widget' : '/slides/${widget.index + 1}');
 
   Widget _reels() {
     final reels = _flip == 0;
@@ -82,7 +82,79 @@ class _Sl extends ConsumerState<SlideScreen> with SingleTickerProviderStateMixin
         ]));
       });
 
-  Widget _widget() {
+  @override
+  Widget build(BuildContext context) {
+    final i = widget.index;
+    final titles = [
+      ['Scrolling while studying?', 'Study Shield blocks Shorts & Reels'],
+      ['Notifications distract you.', 'Study Shield blocks them while you study'],
+    ];
+    return Scaffold(
+      body: AppBg(plain: true, child: Padding(padding: const EdgeInsets.fromLTRB(22, 18, 22, 24), child: Column(children: [
+        Text(titles[i][0], textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+        Text(titles[i][1], textAlign: TextAlign.center, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: const Color(0xFF9BE870))),
+        Expanded(child: Center(child: FittedBox(child: i == 0 ? _reels() : _notifs()))),
+        BigButton('Continue', _next, kind: 1),
+      ]))),
+    );
+  }
+}
+
+
+/// "Add to Home screen" has its OWN screen, shown BEFORE the permission screens.
+/// The system "Add widget" box opens on top of this screen, so the permission screen (restricted settings) is never underneath it.
+/// We move on only after the user is back here and taps Continue (or when the app comes back to the front after the box).
+class WidgetAddScreen extends ConsumerStatefulWidget {
+  const WidgetAddScreen({super.key});
+  @override
+  ConsumerState<WidgetAddScreen> createState() => _Wa();
+}
+
+class _Wa extends ConsumerState<WidgetAddScreen> with WidgetsBindingObserver {
+  bool _asked = false, _left = false, _went = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (!_asked) return;
+    if (s == AppLifecycleState.paused || s == AppLifecycleState.inactive) _left = true;
+    if (s == AppLifecycleState.resumed && _left) {
+      // back from the system box (the widget was added or cancelled): go on a moment later
+      Future.delayed(const Duration(milliseconds: 700), () {
+        if (mounted) _next();
+      });
+    }
+  }
+
+  void _next() {
+    if (_went) return;
+    _went = true;
+    context.go('/perm/restricted');
+  }
+
+  Future<void> _add() async {
+    final goalH = (int.tryParse(('${ref.read(onboardingProvider).valueOrNull?['studyGoal'] ?? '2 hr'}').split(' ').first) ?? 2).clamp(1, 12);
+    await Blocker.updateWidget(0, goalH * 3600);
+    final ok = await Blocker.addWidget();
+    if (!ok) {
+      if (mounted) toast(context, 'Long-press your home screen, tap Widgets and pick Study Shield');
+      return _next();
+    }
+    if (mounted) setState(() => _asked = true); // the system box is open now: stay on this screen
+  }
+
+  Widget _preview() {
     final goal = (int.tryParse(('${ref.watch(onboardingProvider).valueOrNull?['studyGoal'] ?? '5 hr'}').split(' ').first) ?? 5).clamp(1, 12);
     final done = (goal / 2).ceil();
     return _phone(Padding(padding: const EdgeInsets.all(20), child: Align(alignment: Alignment.topLeft, child: Container(width: 150, height: 150, decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1F5A28), Color(0xFF0F2A14)])), child: Stack(children: [
@@ -93,30 +165,14 @@ class _Sl extends ConsumerState<SlideScreen> with SingleTickerProviderStateMixin
   }
 
   @override
-  Widget build(BuildContext context) {
-    final i = widget.index;
-    final titles = [
-      ['Scrolling while studying?', 'Study Shield blocks Shorts & Reels'],
-      ['Notifications distract you.', 'Study Shield blocks them while you study'],
-      ['Keep track of your goal on', 'your home screen'],
-    ];
-    return Scaffold(
-      body: AppBg(plain: true, child: Padding(padding: const EdgeInsets.fromLTRB(22, 18, 22, 24), child: Column(children: [
-        Text(titles[i][0], textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
-        Text(titles[i][1], textAlign: TextAlign.center, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: i == 2 ? Colors.white : const Color(0xFF9BE870))),
-        Expanded(child: Center(child: FittedBox(child: i == 0 ? _reels() : i == 1 ? _notifs() : _widget()))),
-        if (i == 2) ...[
-          BigButton('Add widget', () async {
-            final goalH = (int.tryParse(('${ref.read(onboardingProvider).valueOrNull?['studyGoal'] ?? '2 hr'}').split(' ').first) ?? 2).clamp(1, 12);
-            await Blocker.updateWidget(0, goalH * 3600);
-            final ok = await Blocker.addWidget();
-            if (!ok && context.mounted) toast(context, 'Long-press your home screen, tap Widgets and pick Study Shield');
-            _next();
-          }, kind: 1),
+  Widget build(BuildContext context) => Scaffold(
+        body: AppBg(plain: true, child: Padding(padding: const EdgeInsets.fromLTRB(22, 18, 22, 24), child: Column(children: [
+          const Text('Keep track of your goal on', textAlign: TextAlign.center, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+          const Text('your home screen', textAlign: TextAlign.center, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: Color(0xFF9BE870))),
+          Expanded(child: Center(child: FittedBox(child: _preview()))),
+          if (_asked) const Padding(padding: EdgeInsets.only(bottom: 12), child: Text('Tap Add in the box, then come back here and tap Continue.', textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 14))),
+          BigButton(_asked ? 'Continue →' : 'Add to Home screen', _asked ? _next : _add, kind: 1),
           TextButton(onPressed: _next, child: const Text('Skip', style: TextStyle(color: C.muted, fontSize: 17))),
-        ] else
-          BigButton('Continue', _next, kind: 1),
-      ]))),
-    );
-  }
+        ]))),
+      );
 }

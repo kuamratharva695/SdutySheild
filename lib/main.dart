@@ -56,7 +56,20 @@ class _S extends ConsumerState<StudyShieldApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed) _syncBlockedLog();
+    if (s == AppLifecycleState.resumed) {
+      _syncBlockedLog();
+      _checkSuspended();
+    }
+  }
+
+  /// If the admin suspended this user while the app was in the background, show the suspended screen right away.
+  Future<void> _checkSuspended() async {
+    final p = ref.read(prefsProvider);
+    if (p.getString('token') == null) return;
+    try {
+      await ref.read(repoProvider).me();
+    } catch (_) {}
+    if (p.getBool('suspended') == true) ref.read(routerProvider).go('/suspended');
   }
 
   /// Native blocks (YouTube/Instagram... "Stay in Focus" popup) are queued on the phone and uploaded here.

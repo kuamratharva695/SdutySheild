@@ -210,4 +210,11 @@ class Repository {
   Future<void> registerFcm(String token) async => api.put(Endpoints.fcmToken, {'token': token});
   Future<Map<String, dynamic>> verifyPayment(Map<String, dynamic> d) async => _m(await api.post(Endpoints.subVerify, d));
   Future<Map<String, dynamic>> subscriptionStatus() async => _m(await api.get(Endpoints.subStatus));
+
+  /// Permissions the user already allowed (saved on the server, so the same Gmail is not asked again).
+  Future<void> savePermissions(List<String> granted) async => api.put(Endpoints.permissions, {'granted': granted});
+  Future<List<String>> savedPermissions() async => ((_m(await api.get(Endpoints.permissions))['granted'] ?? []) as List).map((e) => '$e').toList();
+
+  /// Redeem code from the admin panel. The server checks it and turns PRO on.
+  Future<Map<String, dynamic>> redeemCode(String code) async => _m(await api.post(Endpoints.redeem, {'code': code}));
 }

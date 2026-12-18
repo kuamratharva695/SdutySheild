@@ -205,6 +205,7 @@ class _St extends ConsumerState<SettingsScreen> {
     final bl = ref.watch(blocklistProvider).valueOrNull;
     final user = ref.watch(authProvider);
     final locked = ref.watch(timerProvider).locked;
+    final isPro = ref.watch(isProProvider);
     _s ??= st.valueOrNull == null ? null : Map<String, dynamic>.from(st.value!);
     final apps = ((bl?['apps'] ?? []) as List).map((a) => Map<String, dynamic>.from(a)).toList();
     final limited = apps.where((a) => ((a['limitMinutes'] ?? 0) as num) > 0).toList();
@@ -218,7 +219,10 @@ class _St extends ConsumerState<SettingsScreen> {
             const MascotAvatar(size: 64), const SizedBox(width: 14),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${user?['name'] ?? ''}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
-              Text('${user?['email'] ?? ''}'.contains('guest.studylock.app') ? 'Guest account' : '${user?['email'] ?? ''}', style: const TextStyle(color: C.muted, fontSize: 13)),
+              Row(children: [
+                Flexible(child: Text('${user?['email'] ?? ''}'.contains('guest.studylock.app') ? 'Guest account' : '${user?['email'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.muted, fontSize: 13))),
+                if (isPro) ...[const SizedBox(width: 8), const ProDiamond(size: 18)], // golden glowing diamond = PRO is active
+              ]),
               const SizedBox(height: 6),
               InkWell(borderRadius: BorderRadius.circular(12), onTap: () async {
                 final c = TextEditingController(text: '${user?['name'] ?? ''}');
@@ -226,6 +230,17 @@ class _St extends ConsumerState<SettingsScreen> {
                 if (v != null && v.isNotEmpty && context.mounted) await guard(context, () => ref.read(authProvider.notifier).updateProfile(v, '${user?['photo'] ?? ''}'));
               }, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3), decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: C.green.withOpacity(.5))), child: const Text('Edit Profile', style: TextStyle(color: C.green, fontSize: 12, fontWeight: FontWeight.w600)))),
             ])),
+          ])),
+
+          if (!isPro) Container(margin: const EdgeInsets.only(bottom: 4), padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22)), child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [const Text('Study Shield', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)), const SizedBox(width: 8), Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2), decoration: BoxDecoration(color: C.gold, borderRadius: BorderRadius.circular(12)), child: const Text('PRO', style: TextStyle(color: Color(0xFF2B2200), fontWeight: FontWeight.w800)))]),
+              const SizedBox(height: 8),
+              const Text('Unlock 2x focus with strict mode and more features.', style: TextStyle(fontSize: 15, height: 1.3)),
+              const SizedBox(height: 10),
+              InkWell(onTap: () => context.push('/pro'), child: const Text('Upgrade to Pro', style: TextStyle(color: C.green, fontSize: 16, fontWeight: FontWeight.w600, decoration: TextDecoration.underline))),
+            ])),
+            const Mascot(size: 84),
           ])),
 
           _title('App Limits', trailing: InkWell(onTap: _addApp, child: const Row(children: [Icon(Icons.add, color: C.green, size: 20), SizedBox(width: 4), Text('Add App', style: TextStyle(color: C.green, fontSize: 16))]))),

@@ -43,7 +43,7 @@ flutter_launcher_icons:
   ios: false
   image_path: "assets/images/logo.png"
   adaptive_icon_background: "#FFFFFF"
-  adaptive_icon_foreground: "assets/images/logo.png"
+  adaptive_icon_foreground: "assets/images/backgroundlogo.png"
 
 flutter:
   uses-material-design: true
@@ -54,6 +54,7 @@ flutter:
     - assets/audio/brown.mp3
     - assets/audio/white.mp3
     - assets/images/logo.png
+    - assets/images/backgroundlogo.png
     - assets/images/gift_box.png
     - assets/images/brand_x.png
     - assets/images/brand_chatgpt.png

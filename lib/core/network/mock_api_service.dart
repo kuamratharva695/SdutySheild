@@ -466,6 +466,24 @@ class MockApiService implements ApiService {
       case 'GET /subscription/status': {
         return _subStatus(_uid());
       }
+      case 'PUT /user/permissions': {
+        final id = _uid();
+        ((_db['perms'] ??= <String, dynamic>{}) as Map)[id] = List<dynamic>.from(b['granted'] ?? []);
+        _save();
+        return {'success': true};
+      }
+      case 'GET /user/permissions': {
+        final id = _uid();
+        return {'granted': ((_db['perms'] ??= <String, dynamic>{}) as Map)[id] ?? []};
+      }
+      case 'POST /redeem/apply': {
+        final id = _uid();
+        // offline demo only: the code STUDY30 gives 30 days of PRO
+        if ('${b['code'] ?? ''}'.trim().toUpperCase() != 'STUDY30') throw ApiException('Invalid code', 404);
+        (_db['subs'] as Map)[id] = {'plan': 'redeem', 'expiry': DateTime.now().add(const Duration(days: 30)).toIso8601String()};
+        _save();
+        return {'success': true, 'days': 30, ..._subStatus(id)};
+      }
       case 'POST /notifications/send': {
         _uid();
         return {'success': true, 'sent': 1};

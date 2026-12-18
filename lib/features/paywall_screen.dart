@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
@@ -41,48 +42,81 @@ class _Pw extends ConsumerState<PaywallScreen> {
     }
   }
 
+  /// Redeem code: the server checks it and turns PRO on.
+  Future<void> _redeem() async {
+    final c = TextEditingController();
+    final code = await showDialog<String>(context: context, builder: (d) => AlertDialog(
+      backgroundColor: const Color(0xFF1A1B1A),
+      title: const Text('Redeem code'),
+      content: TextField(controller: c, autofocus: true, textCapitalization: TextCapitalization.characters, inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9_-]')), LengthLimitingTextInputFormatter(40)], decoration: const InputDecoration(hintText: 'Enter your code')),
+      actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), TextButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Redeem'))],
+    ));
+    if (code == null || code.length < 3 || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final r = await ref.read(repoProvider).redeemCode(code);
+      ref.invalidate(subscriptionProvider);
+      if (mounted) {
+        toast(context, 'Code applied! Study Shield PRO is active for ${r['days']} days.');
+        context.go('/home');
+      }
+    } catch (e) {
+      if (mounted) toast(context, e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = kTestimonials.isEmpty ? null : kTestimonials.first;
     return Scaffold(
-      body: AppBg(child: Column(children: [
+      body: AppBg(plain: true, child: Column(children: [
         Padding(padding: const EdgeInsets.fromLTRB(8, 4, 16, 0), child: Row(children: [
           IconButton(tooltip: 'Close', onPressed: () => context.go('/home'), icon: const Icon(Icons.close)),
           const Spacer(),
-          ActionChip(label: const Text('Need help?'), backgroundColor: const Color(0xFF17211A), side: BorderSide.none, onPressed: () => showDialog(context: context, builder: (d) => AlertDialog(title: const Text('Need help?'), content: const Text('Study Shield PRO costs Rs.1 for 1 month. It is a one-time payment: no auto-pay and no auto-renew is ever set. You can pay with GPay (UPI) or Google Play, or ask a parent to pay.'), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))]))),
+          ActionChip(label: const Text('Need help?'), backgroundColor: const Color(0xFF17211A), side: BorderSide.none, onPressed: () => showDialog(context: context, builder: (d) => AlertDialog(title: const Text('Need help?'), content: const Text('Study Shield PRO costs Rs.1 for 1 month. It is a one-time payment: no auto-pay and no auto-renew is ever set. You can pay with GPay (UPI) or Google Play, ask a parent to pay, or use a redeem code.'), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))]))),
         ])),
-        Expanded(child: ListView(padding: const EdgeInsets.symmetric(horizontal: 20), children: [
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [const Text('Study Shield', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700)), const SizedBox(width: 8), Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3), decoration: BoxDecoration(color: C.gold, borderRadius: BorderRadius.circular(14)), child: const Text('PRO', style: TextStyle(color: Color(0xFF2B2200), fontWeight: FontWeight.w800, fontSize: 18)))]),
-          const Text('Start your PRO for', textAlign: TextAlign.center, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600)),
-          Text('₹1', textAlign: TextAlign.center, style: TextStyle(fontSize: 118, height: 1.05, fontWeight: FontWeight.w800, color: C.gold, shadows: [Shadow(color: C.gold.withOpacity(.5), blurRadius: 30)])),
-          const Text('Only ₹1 for 1 Month', textAlign: TextAlign.center, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 14),
-          Container(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8), decoration: BoxDecoration(color: C.green, borderRadius: BorderRadius.circular(30), boxShadow: [BoxShadow(color: C.green.withOpacity(.6), blurRadius: 30)]), child: const Text("DON'T AUTO PAY SET -\nNo Auto-Pay, No Auto Renew", textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF052008), fontSize: 18, fontWeight: FontWeight.w800, height: 1.2))),
-          const SizedBox(height: 10),
-          const Text('After that you can choose to continue', textAlign: TextAlign.center, style: TextStyle(fontSize: 14)),
+        Expanded(child: ListView(padding: const EdgeInsets.symmetric(horizontal: 18), children: [
+          const SizedBox(height: 4),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [const Text('Study Shield', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)), const SizedBox(width: 10), Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3), decoration: BoxDecoration(color: C.gold, borderRadius: BorderRadius.circular(14)), child: const Text('PRO', style: TextStyle(color: Color(0xFF2B2200), fontWeight: FontWeight.w800, fontSize: 20)))]),
           const SizedBox(height: 8),
-          Center(child: Chip(avatar: const Icon(Icons.shield_outlined, size: 16, color: C.muted), label: const Text('Cancel Anytime', style: TextStyle(color: C.muted)), backgroundColor: const Color(0xFF1A2A1E), side: BorderSide.none)),
-          if (t != null) Container(margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: const Color(0xFF0F1A12), borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.transparent)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [CircleAvatar(backgroundColor: const Color(0xFF7A5A4A), child: Text(t['name']![0])), const SizedBox(width: 12), Expanded(child: Text(t['name']!, style: const TextStyle(fontWeight: FontWeight.w700))), const Text('★★★★★', style: TextStyle(color: C.gold, letterSpacing: 2))]),
-            const SizedBox(height: 10),
-            Text(t['text']!, style: const TextStyle(color: C.muted, height: 1.35)),
+          const Text('Start your PRO for', textAlign: TextAlign.center, style: TextStyle(fontSize: 19, color: Color(0xFFAAAAAA))),
+          const SizedBox(height: 14),
+          Text('₹1', textAlign: TextAlign.center, style: TextStyle(fontSize: 56, height: 1.1, fontWeight: FontWeight.w800, color: C.gold, shadows: [Shadow(color: C.gold.withOpacity(.35), blurRadius: 14)])),
+          const SizedBox(height: 18),
+          const Text('Only ₹1 for 1 Month', textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 16),
+          Container(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8), decoration: BoxDecoration(color: const Color(0xFF6EE86E), borderRadius: BorderRadius.circular(40)), child: const Column(children: [
+            Text("DON'T AUTO PAY SET -", textAlign: TextAlign.center, style: TextStyle(color: Colors.black, fontSize: 20, fontWeight: FontWeight.w800, height: 1.2)),
+            Text('No Auto-Pay, No Auto Renew', textAlign: TextAlign.center, style: TextStyle(color: Colors.black, fontSize: 18, fontWeight: FontWeight.w700, height: 1.2)),
+          ])),
+          const SizedBox(height: 14),
+          const Text('After that you can choose to continue', textAlign: TextAlign.center, style: TextStyle(fontSize: 15)),
+          const SizedBox(height: 10),
+          Center(child: Container(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), decoration: BoxDecoration(color: const Color(0xFF17251A), borderRadius: BorderRadius.circular(10)), child: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.shield_outlined, size: 17, color: Color(0xFFA8E6A1)), SizedBox(width: 8), Text('Cancel Anytime', style: TextStyle(color: Color(0xFFA8E6A1), fontSize: 15))]))),
+          if (t != null) Container(margin: const EdgeInsets.only(top: 14), padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: const Color(0xFF0F1A12), borderRadius: BorderRadius.circular(20)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [CircleAvatar(backgroundColor: const Color(0xFFA9806E), child: Text(t['name']![0].toUpperCase(), style: const TextStyle(color: Color(0xFFFFF3B0), fontWeight: FontWeight.w800, fontSize: 20))), const SizedBox(width: 12), Expanded(child: Text(t['name']!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))), const SizedBox(width: 8), const Text('★★★★★', style: TextStyle(color: C.gold, letterSpacing: 1))]),
+            const SizedBox(height: 12),
+            Text(t['text']!, style: const TextStyle(color: Color(0xFFA6ACA4), height: 1.35)),
           ])),
           const SizedBox(height: 16),
         ])),
-        Container(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
-          decoration: const BoxDecoration(color: Color(0xFF161716), borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
               InkWell(onTap: () => showModalBottomSheet(context: context, backgroundColor: const Color(0xFF161716), builder: (c) => Column(mainAxisSize: MainAxisSize.min, children: [
                 ListTile(title: const Text('GPay / UPI / Card'), trailing: _gw == PaymentGateway.cashfree ? const Icon(Icons.check, color: C.green) : null, onTap: () { setState(() => _gw = PaymentGateway.cashfree); Navigator.pop(c); }),
                 ListTile(title: const Text('Google Play'), trailing: _gw == PaymentGateway.playBilling ? const Icon(Icons.check, color: C.green) : null, onTap: () { setState(() => _gw = PaymentGateway.playBilling); Navigator.pop(c); }),
-              ])), child: Padding(padding: const EdgeInsets.all(4), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Pay Using ▾', style: TextStyle(fontSize: 13, color: Color(0xFFAAAAAA))), Text(_gw == PaymentGateway.cashfree ? 'GPay / UPI' : 'Google Play', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))]))),
+              ])), child: Padding(padding: const EdgeInsets.all(4), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Pay Using ▾', style: TextStyle(fontSize: 13, color: Color(0xFFAAAAAA))), const SizedBox(height: 2), Text(_gw == PaymentGateway.cashfree ? 'GPay' : 'Google Play', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19))]))),
               const SizedBox(width: 16),
-              Expanded(child: SizedBox(height: 54, child: FilledButton(onPressed: _busy ? null : _pay, style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black), child: Text(_busy ? 'Please wait...' : 'Try for ₹1', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))))),
+              Expanded(child: SizedBox(height: 56, child: FilledButton(onPressed: _busy ? null : _pay, style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black, disabledBackgroundColor: Colors.white70, disabledForegroundColor: Colors.black54), child: Text(_busy ? 'Please wait...' : 'Try for ₹1', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800))))),
             ]),
             const SizedBox(height: 10),
-            SizedBox(width: double.infinity, height: 48, child: OutlinedButton(onPressed: () => Share.share('Please pay Rs.1 so I can start Study Shield PRO for 1 month (no auto-pay, no auto renew). It helps me focus on my studies.'), style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Color(0xFF555555)), shape: const StadiumBorder()), child: const Text('Ask Parent to Pay'))),
+            SizedBox(width: double.infinity, height: 50, child: OutlinedButton(onPressed: () => Share.share('Please pay Rs.1 so I can start Study Shield PRO for 1 month (no auto-pay, no auto renew). It helps me focus on my studies.'), style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Color(0xFF666666)), shape: const StadiumBorder()), child: const Text('Ask Parent to Pay', style: TextStyle(fontSize: 16)))),
+            const SizedBox(height: 2),
+            TextButton.icon(onPressed: _busy ? null : _redeem, icon: const Icon(Icons.card_giftcard, size: 19, color: C.gold), label: const Text('Redeem code', style: TextStyle(color: C.gold, fontSize: 16, fontWeight: FontWeight.w700))),
           ]),
         ),
       ])),

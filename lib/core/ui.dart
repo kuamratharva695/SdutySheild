@@ -10,7 +10,7 @@ class Mascot extends StatelessWidget {
   final double size;
   const Mascot({super.key, this.size = 120});
   @override
-  Widget build(BuildContext context) => Image.asset('assets/images/logo.png', width: size, height: size, fit: BoxFit.contain, semanticLabel: 'Study Shield mascot');
+  Widget build(BuildContext context) => Image.asset('assets/images/backgroundlogo.png', width: size, height: size, fit: BoxFit.contain, semanticLabel: 'Study Shield mascot');
 }
 
 class MascotAvatar extends StatelessWidget {
@@ -21,6 +21,36 @@ class MascotAvatar extends StatelessWidget {
         width: size, height: size, padding: EdgeInsets.all(size * .14),
         decoration: BoxDecoration(shape: BoxShape.circle, color: C.bg, border: Border.all(color: const Color(0xFF3A3A3C), width: 2)),
         child: Mascot(size: size * .7),
+      );
+}
+
+/// Golden, softly glowing diamond. Shown next to the e-mail of users who have PRO.
+class ProDiamond extends StatefulWidget {
+  final double size;
+  const ProDiamond({super.key, this.size = 20});
+  @override
+  State<ProDiamond> createState() => _ProDiamondState();
+}
+
+class _ProDiamondState extends State<ProDiamond> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'PRO member',
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (_, __) => Container(
+            decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: C.gold.withOpacity(.30 + _c.value * .35), blurRadius: 8 + _c.value * 8)]),
+            child: Icon(Icons.diamond, size: widget.size, color: C.gold),
+          ),
+        ),
       );
 }
 

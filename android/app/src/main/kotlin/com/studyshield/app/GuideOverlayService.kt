@@ -23,7 +23,7 @@ import android.widget.VideoView
 
 /**
  * Small floating help window drawn on top of Android Settings (App info, Accessibility, Usage access ...).
- * Shows a muted looping video from res/raw/<video>.mp4 (if the file exists) and the exact taps as short steps.
+ * Shows a muted looping video from res/raw/<video>.mp4 if that file exists, otherwise an animated guide drawn in code (GuideAnimView), plus the exact taps as short steps.
  * The user can drag it by the title bar and close it with the X. It also closes by itself when the user is back in the app.
  */
 class GuideOverlayService : Service() {
@@ -78,7 +78,14 @@ class GuideOverlayService : Service() {
             setPadding(dp(10), 0, dp(4), 0)
             setOnClickListener { stopSelf() }
         }
-        bar.addView(t, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(28), Gravity.START))
+        val left = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        left.addView(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.splash) // real Study Shield logo (transparent)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        }, LinearLayout.LayoutParams(dp(22), dp(22)))
+        t.setPadding(dp(6), 0, 0, 0)
+        left.addView(t)
+        bar.addView(left, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(28), Gravity.START))
         bar.addView(close, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(28), Gravity.END))
         card.addView(bar)
 
@@ -90,6 +97,12 @@ class GuideOverlayService : Service() {
             vv.setOnPreparedListener { mp -> mp.isLooping = true; mp.setVolume(0f, 0f); vv.start() }
             vv.setOnErrorListener { _, _, _ -> vv.visibility = View.GONE; true }
             card.addView(vv, LinearLayout.LayoutParams(dp(190), dp(250)).apply { topMargin = dp(6) })
+        } else {
+            // No video file: play the small animated guide that is drawn in code (GuideAnimView).
+            val scene = GuideScenes.get(video)
+            if (scene != null) {
+                card.addView(GuideAnimView(this, scene), LinearLayout.LayoutParams(dp(181), dp(250)).apply { topMargin = dp(6); gravity = Gravity.CENTER_HORIZONTAL })
+            }
         }
 
         // Steps

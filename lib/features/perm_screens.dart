@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import '../core/restricted_guide.dart';
+import '../core/guide_anim.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -167,7 +168,7 @@ class _Guide {
 
 const _guides = <String, _Guide>{
   // Step A of the restricted-settings unlock: one tap on Study Shield inside Accessibility, so Android shows its "Restricted setting" message
-  'restrictedTrigger': _Guide('guide_restricted_a', 'Accessibility', ['Tap "Downloaded apps"', 'Tap "Study Shield" once', 'A "Restricted setting" box appears: tap OK, then come back']),
+  'restrictedTrigger': _Guide('guide_restricted_a', 'Accessibility', ['Tap "Downloaded apps"', 'Tap "Study Shield Blocker", turn its switch ON', 'A "Restricted setting" box appears: tap OK, then come back']),
   'restricted': _Guide('guide_restricted', 'App info', ['Tap the 3 dots (top right)', 'Tap "Allow restricted settings"', 'Confirm, then come back']),
   'oemAutostart': _Guide('guide_autostart', 'Auto-start', ['Find "Study Shield" in the list', 'Turn the switch ON', 'Come back']),
   'battery': _Guide('guide_battery', 'Background access', ['Tap "Allow" on the pop-up', 'Come back']),
@@ -210,7 +211,7 @@ class PermStepScreen extends StatefulWidget {
 
 class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
   _Step get s => _steps[widget.step]!;
-  static const List<List<Object>> _bubbleA = [['First, open ', false], ['Accessibility', true], [' and tap Study Shield once, so Android unlocks the next step.', false]];
+  static const List<List<Object>> _bubbleA = [['First, open ', false], ['Accessibility', true], [' and tap Study Shield Blocker once, so Android unlocks the next step.', false]];
   static const List<List<Object>> _bubbleB = [['Now ', false], ['unlock restricted settings', true], [' in App Info so Android lets Study Shield work.', false]];
   bool _saved = false, _ok = false, _sideload = false, _opened = false, _guided = false, _went = false;
   // 'restricted' step only: 0 = first tap Study Shield once inside Accessibility (so Android shows the 3-dots option), 1 = App info -> 3 dots -> Allow restricted settings
@@ -372,7 +373,7 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
           const VoiceToggle(),
           if (!unlockStep) TextButton(onPressed: _continue, child: const Text('Skip', style: TextStyle(color: C.muted))),
         ]),
-        Spacer(flex: unlockStep ? 1 : 3),
+        Expanded(child: LayoutBuilder(builder: (context, box) => SingleChildScrollView(child: ConstrainedBox(constraints: BoxConstraints(minHeight: box.maxHeight), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
         Row(children: [const MascotAvatar(size: 64), const SizedBox(width: 10), Expanded(child: Bubble(unlockStep ? (_phase == 0 ? _bubbleA : _bubbleB) : s.bubble, fs: 17))]),
         const SizedBox(height: 26),
         Container(padding: const EdgeInsets.fromLTRB(20, 10, 12, 10), decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(20)), child: Row(children: [
@@ -383,11 +384,12 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
             child: FittedBox(fit: BoxFit.scaleDown, child: Text(_ok ? 'Allowed ✓' : 'Allow', maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
           )),
         ])),
-        if (unlockStep && !_ok && _phase == 0) Padding(padding: const EdgeInsets.only(top: 14), child: _TriggerSteps()),
+        if (unlockStep && !_ok && _phase == 0) Padding(padding: const EdgeInsets.only(top: 14), child: const GuideAnim('guide_restricted_a')),
         if (unlockStep && !_ok && _phase == 1) ...[
           const Padding(padding: EdgeInsets.only(top: 14), child: RestrictedGuide()),
           TextButton(onPressed: () => setState(() => _phase = 0), child: const Text('3 dots not showing? Go back to step 1', style: TextStyle(color: Color(0xFF7ED957)))),
         ],
+        if (restricted && !_ok) const Padding(padding: EdgeInsets.only(top: 14), child: GuideAnim('guide_accessibility')),
         if (_ok) Padding(padding: const EdgeInsets.only(top: 14), child: BigButton('Continue →', _continue, kind: 1)),
         if (restricted && _sideload && !_ok) Container(
           margin: const EdgeInsets.only(top: 12), padding: const EdgeInsets.all(14),
@@ -404,31 +406,9 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
         const SizedBox(height: 20),
         if (s.foot == 'privacy' || s.foot == 'dpiit') const Text('Your privacy matters to us 💚', style: TextStyle(color: C.muted)),
         if (s.foot == 'google') const Text('Your data stays on your phone and our secure server.', style: TextStyle(color: C.muted), textAlign: TextAlign.center),
-        const Spacer(flex: 4),
+        ]))))),
         InkWell(borderRadius: BorderRadius.circular(27), onTap: _safe, child: Container(height: 54, padding: const EdgeInsets.symmetric(horizontal: 18), decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(27)), child: const Row(children: [CircleAvatar(radius: 13, backgroundColor: Color(0xFF3A3A3C), child: Text('?', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w800))), SizedBox(width: 12), Expanded(child: Text('Why these permissions?', style: TextStyle(color: C.muted, fontSize: 16))), Icon(Icons.chevron_right, color: C.muted)]))),
       ]))),
-    );
-  }
-}
-
-/// Phase 0 of the restricted-settings step: what to tap inside Accessibility.
-class _TriggerSteps extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    Widget row(int n, String t) => Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          CircleAvatar(radius: 11, backgroundColor: C.green, child: Text('$n', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: C.ink))),
-          const SizedBox(width: 10),
-          Expanded(child: Text(t, style: const TextStyle(fontSize: 14, height: 1.3))),
-        ]));
-    return Container(
-      width: double.infinity, padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        row(1, 'Tap Allow, Accessibility settings will open'),
-        row(2, 'Tap "Downloaded apps", then tap "Study Shield" once'),
-        row(3, 'A "Restricted setting" box appears: tap OK'),
-        row(4, 'Come back here, the App Info step opens'),
-      ]),
     );
   }
 }
@@ -627,7 +607,7 @@ class _Gf extends ConsumerState<GiftScreen> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     ref.read(repoProvider).giftStatus().then((g) {
-      if (g['claimed'] == true && mounted && !_busy) context.go('/pro');
+      if (g['claimed'] == true && mounted && !_busy) context.go('/pro?from=gift');
     }).catchError((_) {});
   }
 
@@ -660,7 +640,7 @@ class _Gf extends ConsumerState<GiftScreen> with TickerProviderStateMixin {
       return;
     }
     await Future.delayed(const Duration(milliseconds: 900));
-    if (mounted) context.go('/pro');
+    if (mounted) context.go('/pro?from=gift');
   }
 
   /// The gift picture is cut in two: lid = top 41%, body = bottom 59%.

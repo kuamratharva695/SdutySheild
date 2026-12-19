@@ -14,7 +14,9 @@ import '../services/payment_service.dart';
 
 // 14 PRO: Rs.1 for 1 month, NO auto-pay
 class PaywallScreen extends ConsumerStatefulWidget {
-  const PaywallScreen({super.key});
+  /// true when opened from the gift/onboarding flow: after pay / redeem / close the user picks the apps to block first.
+  final bool onboarding;
+  const PaywallScreen({super.key, this.onboarding = false});
   @override
   ConsumerState<PaywallScreen> createState() => _Pw();
 }
@@ -22,6 +24,7 @@ class PaywallScreen extends ConsumerStatefulWidget {
 class _Pw extends ConsumerState<PaywallScreen> {
   PaymentGateway _gw = PaymentGateway.cashfree;
   bool _busy = false;
+  String get _after => widget.onboarding ? '/pickapps' : '/home';
 
   Future<void> _pay() async {
     // No mobile-number question: the payment screen opens straight away.
@@ -32,7 +35,7 @@ class _Pw extends ConsumerState<PaywallScreen> {
       ref.invalidate(subscriptionProvider);
       if (mounted) {
         toast(context, 'Study Shield PRO is active for 1 month. No auto-pay.');
-        context.go('/home');
+        context.go(_after);
       }
     } catch (e) {
       if (mounted) toast(context, e.toString().contains('verification failed') ? 'Payment was not completed. If money was cut, it will be added to PRO within a few minutes.' : e.toString());
@@ -57,7 +60,7 @@ class _Pw extends ConsumerState<PaywallScreen> {
       ref.invalidate(subscriptionProvider);
       if (mounted) {
         toast(context, 'Code applied! Study Shield PRO is active for ${r['days']} days.');
-        context.go('/home');
+        context.go(_after);
       }
     } catch (e) {
       if (mounted) toast(context, e.toString());
@@ -72,7 +75,7 @@ class _Pw extends ConsumerState<PaywallScreen> {
     return Scaffold(
       body: AppBg(plain: true, child: Column(children: [
         Padding(padding: const EdgeInsets.fromLTRB(8, 4, 16, 0), child: Row(children: [
-          IconButton(tooltip: 'Close', onPressed: () => context.go('/home'), icon: const Icon(Icons.close)),
+          IconButton(tooltip: 'Close', onPressed: () => context.go(_after), icon: const Icon(Icons.close)),
           const Spacer(),
           ActionChip(label: const Text('Need help?'), backgroundColor: const Color(0xFF17211A), side: BorderSide.none, onPressed: () => showDialog(context: context, builder: (d) => AlertDialog(title: const Text('Need help?'), content: const Text('Study Shield PRO costs Rs.1 for 1 month. It is a one-time payment: no auto-pay and no auto-renew is ever set. You can pay with GPay (UPI) or Google Play, ask a parent to pay, or use a redeem code.'), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))]))),
         ])),

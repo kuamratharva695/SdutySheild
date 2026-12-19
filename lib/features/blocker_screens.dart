@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../core/providers.dart';
 import '../core/theme/app_theme.dart';
 import '../core/ui.dart';
@@ -10,7 +11,9 @@ Widget appIcon(AppInfo a) => a.icon == null ? const CircleAvatar(child: Icon(Ico
 
 // Block Apps: popular distractions (Moj, Facebook, Reddit, Snapchat, YouTube) + every installed app
 class AppsScreen extends ConsumerStatefulWidget {
-  const AppsScreen({super.key});
+  /// true right after the Rs.1 offer: the user picks the apps to block first, then goes Home.
+  final bool onboarding;
+  const AppsScreen({super.key, this.onboarding = false});
   @override
   ConsumerState<AppsScreen> createState() => _Ap();
 }
@@ -54,12 +57,16 @@ class _Ap extends ConsumerState<AppsScreen> {
     final bl = ref.watch(blocklistProvider);
     final apps = ref.watch(installedAppsProvider);
     final cat = ref.watch(catalogProvider).valueOrNull ?? [];
+    final ob = widget.onboarding;
+    final picked = ((bl.valueOrNull?['apps'] as List?) ?? const []).where((a) => a['limitOnly'] != true).length;
     return Scaffold(
-      appBar: AppBar(title: const Text('Block Apps')),
+      appBar: AppBar(title: Text(ob ? 'Choose apps to block' : 'Block Apps'), automaticallyImplyLeading: !ob),
+      bottomNavigationBar: ob ? SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(22, 8, 22, 14), child: BigButton(picked == 0 ? 'Skip for now' : 'Continue ($picked selected) →', () => context.go('/home'), kind: 1))) : null,
       body: AppBg(child: AsyncView(value: bl, onRetry: () => ref.invalidate(blocklistProvider), builder: (b) {
         final sel = {for (final a in (b['apps'] as List)) if (a['limitOnly'] != true) a['packageName'] as String: Map<String, dynamic>.from(a)};
         final catPk = cat.map((c) => c['packageName']).toSet();
         return ListView(padding: const EdgeInsets.all(16), children: [
+          if (ob) const Padding(padding: EdgeInsets.only(bottom: 14), child: Row(children: [MascotAvatar(size: 56), SizedBox(width: 12), Expanded(child: Text('Pick the apps that distract you. Study Shield will block them while you focus.', style: TextStyle(fontSize: 15.5, height: 1.3)))])),
           const Text('Popular distractions', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
           const SizedBox(height: 8),
           for (final c in cat) _row(c['name'], c['packageName'], sel, null),

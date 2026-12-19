@@ -31,6 +31,30 @@ class GuideOverlayService : Service() {
     private var root: View? = null
     private val handler = Handler(Looper.getMainLooper())
     private val autoClose = Runnable { stopSelf() }
+    private var watch: String = ""
+    private val watcher = object : Runnable {
+        override fun run() {
+            if (watch.isNotEmpty() && granted(watch)) { stopSelf(); return } // permission allowed -> video closes by itself
+            handler.postDelayed(this, 500)
+        }
+    }
+
+    /** Same checks as MainActivity, so the video stops the moment Android shows the permission as ON. */
+    private fun granted(type: String): Boolean = try {
+        when (type) {
+            "accessibility" -> {
+                val s = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+                val cn = android.content.ComponentName(this, StudyShieldAccessibilityService::class.java)
+                s.contains(cn.flattenToString(), true) || s.contains(cn.flattenToShortString(), true)
+            }
+            "notificationListener" -> (Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: "").contains(packageName)
+            "restricted" -> if (android.os.Build.VERSION.SDK_INT < 33) true else {
+                val ops = getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+                ops.unsafeCheckOpNoThrow("android:access_restricted_settings", android.os.Process.myUid(), packageName) == android.app.AppOpsManager.MODE_ALLOWED
+            }
+            else -> false
+        }
+    } catch (_: Exception) { false }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -40,6 +64,14 @@ class GuideOverlayService : Service() {
         val title = intent?.getStringExtra("title") ?: "Guide"
         val steps = intent?.getStringArrayListExtra("steps") ?: arrayListOf()
         remove()
+        handler.removeCallbacks(watcher)
+        watch = when (video) {
+            "guide_accessibility" -> "accessibility"
+            "guide_notifications" -> "notificationListener"
+            "guide_restricted" -> "restricted"
+            else -> "" // guide_restricted_a: no way to detect, it closes when the user is back in the app
+        }
+        if (watch.isNotEmpty()) handler.postDelayed(watcher, 800)
         try { show(video, title, steps) } catch (_: Exception) { stopSelf() }
         handler.removeCallbacks(autoClose)
         handler.postDelayed(autoClose, 4 * 60 * 1000L) // safety: never stays forever
@@ -152,6 +184,7 @@ class GuideOverlayService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(autoClose)
+        handler.removeCallbacks(watcher)
         remove()
         super.onDestroy()
     }

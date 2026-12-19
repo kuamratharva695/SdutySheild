@@ -14,7 +14,9 @@ import '../services/blocker_service.dart';
 import '../services/voice_service.dart';
 
 class PermissionWizardScreen extends StatefulWidget {
-  const PermissionWizardScreen({super.key});
+  /// true = opened right after login (reinstall): when all permissions are granted it goes to Home.
+  final bool setup;
+  const PermissionWizardScreen({super.key, this.setup = false});
   @override
   State<PermissionWizardScreen> createState() => _PermissionWizardScreenState();
 }
@@ -22,7 +24,8 @@ class PermissionWizardScreen extends StatefulWidget {
 class _PermissionWizardScreenState extends State<PermissionWizardScreen>
     with WidgetsBindingObserver {
   // Same order as the onboarding steps: auto-start, background, accessibility, usage, overlay, device & app notifications
-  static const _mandatory = <String>['oemAutostart', 'battery', 'accessibility', 'usage', 'overlay', 'notificationListener', 'notifications'];
+  // Overlay FIRST: the floating video guide on top of Android Settings needs 'Display over other apps'.
+  static const _mandatory = <String>['overlay', 'oemAutostart', 'battery', 'accessibility', 'usage', 'notificationListener', 'notifications'];
   static const _names = <String, String>{
     'notifications': 'Notifications',
     'notificationListener': 'Device & app notifications',
@@ -35,6 +38,10 @@ class _PermissionWizardScreenState extends State<PermissionWizardScreen>
   final Set<String> _completed = {};
   Timer? _poll;
   int _active = 0;
+  bool _left = false;
+  // Restricted settings (sideloaded / reinstalled app): 1) tap Study Shield once in Accessibility -> Android shows "App was denied access"
+  // 2) App info -> 3 dots -> Allow restricted settings  3) Accessibility again -> now the switch works.
+  bool _restrictedOk = true, _trigOpened = false, _trigDone = false;
 
   @override
   void initState() {
@@ -55,11 +62,17 @@ class _PermissionWizardScreenState extends State<PermissionWizardScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       Blocker.hideGuide();
+      if (_trigOpened) {
+        _trigOpened = false;
+        if (mounted) setState(() => _trigDone = true); // Android has now shown the "denied" box once -> the 3 dots exist in App info
+      }
       _refresh();
     }
   }
 
   Future<void> _refresh() async {
+    final r = await Blocker.checkPermission('restricted');
+    if (mounted && r != _restrictedOk) setState(() => _restrictedOk = r);
     for (var i = 0; i < _mandatory.length; i++) {
       final type = _mandatory[i];
       final granted = await Blocker.checkPermission(type);
@@ -73,10 +86,39 @@ class _PermissionWizardScreenState extends State<PermissionWizardScreen>
       return;
     }
     if (_active != _mandatory.length) setState(() => _active = _mandatory.length);
+    if (widget.setup && !_left) {
+      _left = true;
+      await Future.delayed(const Duration(milliseconds: 700));
+      if (mounted) context.go('/home');
+    }
   }
 
+  bool _needsUnlock(String type) => !_restrictedOk && (type == 'accessibility' || type == 'notificationListener');
+
   Future<void> _allow(String type) async {
-    await _openWithGuide(type);
+    if (_needsUnlock(type)) {
+      if (!_trigDone) {
+        _trigOpened = true; // step 1: open Accessibility + video (tap Study Shield Blocker once)
+        await _openWithGuide('restrictedTrigger', open: 'accessibility');
+      } else {
+        await _openWithGuide('restricted', open: 'appInfo'); // step 2: App info + video (3 dots -> Allow restricted settings)
+      }
+      return;
+    }
+    await _openWithGuide(type); // step 3 / normal: the permission page + video
+  }
+
+  String _buttonText(String type) {
+    if (_completed.contains(type)) return 'Completed';
+    if (_needsUnlock(type)) return _trigDone ? 'Open App Info' : 'Allow Permission';
+    return 'Allow Permission';
+  }
+
+  String? _hint(String type) {
+    if (!_needsUnlock(type)) return null;
+    return _trigDone
+        ? 'Step 2: open App Info, tap the 3 dots, choose "Allow restricted settings". Then come back and tap Allow again.'
+        : 'Step 1: in Accessibility tap "Study Shield Blocker" once. Android will say "App was denied access": tap Close and come back.';
   }
 
   @override
@@ -128,19 +170,29 @@ class _PermissionWizardScreenState extends State<PermissionWizardScreen>
                           },
                           child: const Text('I\'ve Enabled It'),
                         ),
+                      if (_hint(_mandatory[i]) != null && !_completed.contains(_mandatory[i]))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Text(_hint(_mandatory[i])!, style: const TextStyle(color: Color(0xFFFFC857), height: 1.35)),
+                        ),
                       ElevatedButton(
                         onPressed: _completed.contains(_mandatory[i])
                             ? null
                             : () => _allow(_mandatory[i]),
-                        child: Text(_completed.contains(_mandatory[i])
-                            ? 'Completed'
-                            : 'Allow Permission'),
+                        child: Text(_buttonText(_mandatory[i])),
                       ),
+                      if (_needsUnlock(_mandatory[i]) && _trigDone && !_completed.contains(_mandatory[i]))
+                        TextButton(
+                          onPressed: () => setState(() => _trigDone = false),
+                          child: const Text('3 dots not showing? Start again from step 1'),
+                        ),
                     ]),
                   ),
                 ],
               ),
             ),
+          if (widget.setup)
+            TextButton(onPressed: () => context.go('/home'), child: const Text('Skip for now')),
         ],
       ),
     ),
@@ -167,14 +219,14 @@ class _Guide {
 }
 
 const _guides = <String, _Guide>{
-  // Step A of the restricted-settings unlock: one tap on Study Shield inside Accessibility, so Android shows its "Restricted setting" message
-  'restrictedTrigger': _Guide('guide_restricted_a', 'Accessibility', ['Tap "Downloaded apps"', 'Tap "Study Shield Blocker", turn its switch ON', 'A "Restricted setting" box appears: tap OK, then come back']),
+  // Video guides only for: Accessibility, App info (restricted settings) and Device & app notifications.
+  // Step 1: tap Study Shield Blocker once inside Accessibility, so Android shows "App was denied access" (this unlocks the 3 dots in App info)
+  'restrictedTrigger': _Guide('guide_restricted_a', 'Accessibility', ['Tap "Downloaded apps"', 'Tap "Study Shield Blocker" and turn its switch ON', 'Box "App was denied access" appears: tap Close, then come back']),
+  // Step 2: App info -> 3 dots -> Allow restricted settings
   'restricted': _Guide('guide_restricted', 'App info', ['Tap the 3 dots (top right)', 'Tap "Allow restricted settings"', 'Confirm, then come back']),
-  'oemAutostart': _Guide('guide_autostart', 'Auto-start', ['Find "Study Shield" in the list', 'Turn the switch ON', 'Come back']),
-  'battery': _Guide('guide_battery', 'Background access', ['Tap "Allow" on the pop-up', 'Come back']),
+  // Step 3: Accessibility again, now the switch works
   'accessibility': _Guide('guide_accessibility', 'Accessibility', ['Tap "Downloaded apps"', 'Tap "Study Shield Blocker"', 'Turn it ON and tap "Allow"']),
-  'usage': _Guide('guide_usage', 'Usage access', ['Tap "Study Shield"', 'Turn "Permit usage access" ON', 'Come back']),
-  'notificationListener': _Guide('guide_notifications', 'Notification access', ['Tap "Study Shield"', 'Turn it ON and tap "Allow"', 'Come back']),
+  'notificationListener': _Guide('guide_notifications', 'Device & app notifications', ['Tap "Study Shield"', 'Turn it ON and tap "Allow"', 'Come back']),
 };
 
 /// Shows the floating guide (when allowed) and then opens the Android page.

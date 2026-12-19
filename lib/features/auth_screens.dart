@@ -8,13 +8,34 @@ import '../core/providers.dart';
 import '../core/theme/app_theme.dart';
 import '../core/ui.dart';
 import '../core/widgets.dart';
+import '../services/blocker_service.dart';
+
+/// Permissions the app needs (same list as the Permission setup screen).
+const _requiredPerms = ['oemAutostart', 'battery', 'accessibility', 'usage', 'overlay', 'notificationListener', 'notifications'];
+
+Future<bool> _allPermsGranted() async {
+  for (final t in _requiredPerms) {
+    try {
+      if (!await Blocker.checkPermission(t)) return false;
+    } catch (_) {
+      return false;
+    }
+  }
+  return true;
+}
 
 Future<void> goAfterAuth(BuildContext c, WidgetRef ref) async {
   var done = false;
   try {
     done = (await ref.read(repoProvider).getOnboarding())['completed'] == true;
   } catch (_) {}
-  if (c.mounted) c.go(done ? '/home' : '/coach');
+  if (!done) {
+    if (c.mounted) c.go('/coach'); // new user: questions + permissions
+    return;
+  }
+  // Old account (e.g. reinstall): questions are already saved, but Android reset the permissions -> show Permission setup again.
+  final ok = await _allPermsGranted();
+  if (c.mounted) c.go(ok ? '/home' : '/permissions?setup=1');
 }
 
 // Splash: mascot only

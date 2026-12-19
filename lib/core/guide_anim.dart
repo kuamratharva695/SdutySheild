@@ -37,7 +37,7 @@ const guideScenes = <String, List<GFrame>>{
     GFrame('Accessibility', '1. Tap Downloaded apps', rows: _list, hit: GT.row, idx: 2),
     GFrame('Downloaded apps', '2. Tap Study Shield Blocker', rows: _dl, hit: GT.row, idx: 0),
     GFrame('Study Shield Blocker', '3. Turn the switch ON', rows: _page, hit: GT.toggle, idx: 0),
-    GFrame('Study Shield Blocker', '4. Tap OK, then come back', rows: _page, hit: GT.btn, dialogTitle: 'Restricted setting', dialogBtn: 'OK'),
+    GFrame('Study Shield Blocker', '4. Tap Close, then come back', rows: _page, hit: GT.btn, dialogTitle: 'App was denied access', dialogBtn: 'Close'),
   ],
   // App info -> 3 dots -> Allow restricted settings
   'guide_restricted': [

@@ -53,7 +53,7 @@ object GuideScenes {
 
     /** [name] = the guide key sent from Flutter (same names as the optional res/raw/<name>.mp4). */
     fun get(name: String): List<GFrame>? = when (name) {
-        "guide_restricted_a" -> toPage() + GFrame(BRAND, page, GT.BTN, 0, dialogTitle = "Restricted setting", dialogBtn = "OK")
+        "guide_restricted_a" -> toPage() + GFrame(BRAND, page, GT.BTN, 0, dialogTitle = "App was denied access", dialogBtn = "Close")
         "guide_restricted" -> listOf(
             GFrame("App info", appRows, GT.DOTS, 0, dots = true, logoHeader = true),
             GFrame("App info", appRows, GT.MENU, 0, dots = true, logoHeader = true, menu = "Allow restricted settings"),

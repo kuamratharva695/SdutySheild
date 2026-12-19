@@ -27,7 +27,7 @@ final routerProvider = Provider<GoRouter>((ref) => GoRouter(
         GoRoute(path: '/quiz/:i', builder: (_, s) => QuizScreen(key: ValueKey('quiz_${s.pathParameters['i']}'), index: int.tryParse(s.pathParameters['i'] ?? '0') ?? 0)),
         GoRoute(path: '/timerstyle', builder: (_, __) => const TimerStyleScreen()),
         GoRoute(path: '/perm/fix', builder: (_, __) => const RestrictedGuideScreen()),
-        GoRoute(path: '/permissions', builder: (_, __) => const PermissionWizardScreen()),
+        GoRoute(path: '/permissions', builder: (_, s) => PermissionWizardScreen(setup: s.uri.queryParameters['setup'] == '1')),
         GoRoute(path: '/perm/guide', builder: (_, __) => const PopupGuideScreen()),
         GoRoute(path: '/perm/:step', builder: (_, s) => PermStepScreen(key: ValueKey('perm_${s.pathParameters['step']}'), step: s.pathParameters['step'] ?? 'usage')),
         GoRoute(path: '/widget', builder: (_, __) => const WidgetAddScreen()),

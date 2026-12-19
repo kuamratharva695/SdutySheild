@@ -234,7 +234,18 @@ class MainActivity : FlutterActivity() {
         startActivity(i)
     }
 
+    /** True when Android lets this app use restricted settings (Accessibility, notification access). Android 12 and older: always true. */
+    private fun restrictedAllowed(): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return true
+        return try {
+            val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            val mode = ops.unsafeCheckOpNoThrow("android:access_restricted_settings", android.os.Process.myUid(), packageName)
+            mode == AppOpsManager.MODE_ALLOWED
+        } catch (_: Exception) { true }
+    }
+
     private fun checkPermission(type: String): Boolean = when (type) {
+        "restricted" -> restrictedAllowed()
         "notifications" -> Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
         "usage" -> {

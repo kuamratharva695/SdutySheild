@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/network/api_service.dart';
@@ -176,16 +176,16 @@ class _RadarPainter extends CustomPainter {
     final c = s.center(Offset.zero), r = s.width / 2;
     final rect = Rect.fromCircle(center: c, radius: r);
     canvas.drawCircle(c, r, Paint()..shader = const RadialGradient(colors: [Color(0xFF161B17), Color(0xFF060806)]).createShader(rect));
-    final ring = Paint()..style = PaintingStyle.stroke..color = Colors.white.withOpacity(.07);
+    final ring = Paint()..style = PaintingStyle.stroke..color = Colors.white.withValues(alpha: .07);
     for (var i = 1; i <= 3; i++) {
       canvas.drawCircle(c, r * i / 4 + r / 4, ring);
     }
     canvas.drawLine(Offset(c.dx - r, c.dy), Offset(c.dx + r, c.dy), ring);
     canvas.drawLine(Offset(c.dx, c.dy - r), Offset(c.dx, c.dy + r), ring);
     final th = t * 2 * pi - pi / 2;
-    canvas.drawCircle(c, r, Paint()..shader = SweepGradient(colors: [Colors.transparent, Colors.transparent, const Color(0xFF7ED957).withOpacity(.45), Colors.transparent], stops: const [0, .78, .995, 1], transform: GradientRotation(th)).createShader(rect));
+    canvas.drawCircle(c, r, Paint()..shader = SweepGradient(colors: [Colors.transparent, Colors.transparent, const Color(0xFF7ED957).withValues(alpha: .45), Colors.transparent], stops: const [0, .78, .995, 1], transform: GradientRotation(th)).createShader(rect));
     canvas.drawLine(c, Offset(c.dx + r * cos(th), c.dy + r * sin(th)), Paint()..color = const Color(0xFFBDF5A0)..strokeWidth = 2);
-    canvas.drawCircle(c, r, Paint()..style = PaintingStyle.stroke..color = Colors.white.withOpacity(.1));
+    canvas.drawCircle(c, r, Paint()..style = PaintingStyle.stroke..color = Colors.white.withValues(alpha: .1));
   }
 
   @override

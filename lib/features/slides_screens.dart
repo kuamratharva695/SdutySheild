@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/providers.dart';
@@ -75,7 +75,7 @@ class _Sl extends ConsumerState<SlideScreen> with SingleTickerProviderStateMixin
             Align(alignment: Alignment(-1 + 2 * _iv(t, .4, .52), 0), child: Container(width: 38, height: 38, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle), child: const Icon(Icons.notifications_off, size: 20, color: C.ink))),
           ])))),
           Opacity(opacity: endOp, child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.notifications_off, size: 64, color: C.green.withOpacity(.85)), const SizedBox(height: 14),
+            Icon(Icons.notifications_off, size: 64, color: C.green.withValues(alpha: .85)), const SizedBox(height: 14),
             const Text('Notifications are blocked.', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)), const SizedBox(height: 4),
             const Text('You can focus better now.', style: TextStyle(fontSize: 12, color: C.muted)),
           ]))),

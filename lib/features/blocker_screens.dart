@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/providers.dart';
 import '../core/theme/app_theme.dart';
@@ -85,7 +85,7 @@ class _Ap extends ConsumerState<AppsScreen> {
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(name, style: const TextStyle(fontWeight: FontWeight.w700)), Text(on && lim > 0 ? 'Limit: $lim min/day' : pkg, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: C.muted))])),
         if (on) IconButton(tooltip: 'Daily limit', icon: const Icon(Icons.timer_outlined), onPressed: () => _limit(pkg, name, lim)),
-        Switch(value: on, activeColor: C.green, onChanged: (v) => _toggle(pkg, name, v)),
+        Switch(value: on, activeThumbColor: C.green, onChanged: (v) => _toggle(pkg, name, v)),
       ]),
     );
   }
@@ -126,7 +126,7 @@ class _Wb extends ConsumerState<WebsitesScreen> {
             }, child: const Text('Add'))),
           ]),
           const SizedBox(height: 12),
-          SwitchListTile(contentPadding: EdgeInsets.zero, activeColor: C.green, title: const Text('Block all day'), subtitle: const Text('Not only during focus'), value: ex['strictWebsite'] == true, onChanged: (v) => guard(context, () => ref.read(blocklistProvider.notifier).mutate((bb) => (bb['extra'] as Map)['strictWebsite'] = v))),
+          SwitchListTile(contentPadding: EdgeInsets.zero, activeThumbColor: C.green, title: const Text('Block all day'), subtitle: const Text('Not only during focus'), value: ex['strictWebsite'] == true, onChanged: (v) => guard(context, () => ref.read(blocklistProvider.notifier).mutate((bb) => (bb['extra'] as Map)['strictWebsite'] = v))),
           if (sites.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No websites blocked yet'))),
           for (final s in sites) ListTile(leading: const Icon(Icons.language), title: Text(s), trailing: IconButton(icon: const Icon(Icons.delete_outline, color: Colors.redAccent), onPressed: () => guard(context, () => ref.read(blocklistProvider.notifier).mutate((bb) => ((bb['extra'] as Map)['websites'] as List).remove(s))))),
         ]);

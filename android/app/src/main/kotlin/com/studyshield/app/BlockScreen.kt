@@ -31,7 +31,7 @@ object BlockScreen {
 
     private fun brandRow(c: Context): LinearLayout = LinearLayout(c).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-        addView(ImageView(c).apply { setImageResource(R.drawable.logo); layoutParams = LinearLayout.LayoutParams(dp(c, 40), dp(c, 40)) })
+        addView(ImageView(c).apply { setImageResource(R.drawable.splash); layoutParams = LinearLayout.LayoutParams(dp(c, 40), dp(c, 40)) })
         addView(TextView(c).apply {
             text = c.getString(R.string.app_name); textSize = 20f; setTextColor(Color.parseColor("#7ED957"))
             setTypeface(typeface, Typeface.BOLD); setPadding(dp(c, 10), 0, 0, 0)
@@ -92,7 +92,7 @@ object BlockScreen {
         val root = page(c)
         root.addView(brandRow(c))
         root.addView(spacer(c, 1f))
-        root.addView(ImageView(c).apply { setImageResource(R.drawable.logo); layoutParams = LinearLayout.LayoutParams(dp(c, 84), dp(c, 84)) })
+        root.addView(ImageView(c).apply { setImageResource(R.drawable.splash); layoutParams = LinearLayout.LayoutParams(dp(c, 84), dp(c, 84)) })
         root.addView(tv(c, title, 24f, true).apply { setPadding(0, dp(c, 16), 0, dp(c, 4)) })
         val card = card(c)
         card.addView(tv(c, "\uD83D\uDD12  Strict mode ON", 15f, true, Color.parseColor("#7ED957")))

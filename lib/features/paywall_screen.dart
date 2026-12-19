@@ -1,5 +1,4 @@
-import 'dart:convert';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -83,7 +82,7 @@ class _Pw extends ConsumerState<PaywallScreen> {
           const SizedBox(height: 8),
           const Text('Start your PRO for', textAlign: TextAlign.center, style: TextStyle(fontSize: 19, color: Color(0xFFAAAAAA))),
           const SizedBox(height: 14),
-          Text('₹1', textAlign: TextAlign.center, style: TextStyle(fontSize: 56, height: 1.1, fontWeight: FontWeight.w800, color: C.gold, shadows: [Shadow(color: C.gold.withOpacity(.35), blurRadius: 14)])),
+          Text('₹1', textAlign: TextAlign.center, style: TextStyle(fontSize: 56, height: 1.1, fontWeight: FontWeight.w800, color: C.gold, shadows: [Shadow(color: C.gold.withValues(alpha: .35), blurRadius: 14)])),
           const SizedBox(height: 18),
           const Text('Only ₹1 for 1 Month', textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
           const SizedBox(height: 16),
@@ -173,7 +172,7 @@ class _Pc extends State<CashfreeCheckoutPage> {
   @override
   Widget build(BuildContext context) => PopScope(
         canPop: false,
-        onPopInvoked: (didPop) {
+        onPopInvokedWithResult: (didPop, result) {
           if (!didPop) _close('closed'); // the app still asks the server whether the order was paid
         },
         child: Scaffold(

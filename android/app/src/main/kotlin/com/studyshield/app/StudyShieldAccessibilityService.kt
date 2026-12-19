@@ -392,7 +392,8 @@ class StudyShieldAccessibilityService : AccessibilityService() {
                 setPadding(dp(8), dp(6), dp(16), dp(6))
             }
             row.addView(android.widget.ImageView(this).apply {
-                setImageResource(R.drawable.logo)
+                setImageResource(R.drawable.splash)
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                 layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
             })
             val t = TextView(this).apply {

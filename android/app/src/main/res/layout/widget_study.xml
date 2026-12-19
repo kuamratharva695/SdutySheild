@@ -14,7 +14,7 @@
         android:layout_alignParentBottom="true"
         android:layout_marginBottom="30dp"
         android:contentDescription="Study Shield"
-        android:src="@drawable/logo" />
+        android:src="@drawable/splash" />
 
     <TextView
         android:id="@+id/w_today"

@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'theme/app_theme.dart';
 import 'ui.dart';
 
@@ -62,7 +62,7 @@ class _RgState extends State<RestrictedGuide> with SingleTickerProviderStateMixi
                 Positioned(left: 10, right: 10, top: 220, child: Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: const Color(0xFF1B1C1C), borderRadius: BorderRadius.circular(12)), child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Manage notifications', style: TextStyle(fontSize: 11)), SizedBox(height: 14), Text('Permissions', style: TextStyle(fontSize: 11)), SizedBox(height: 14), Text('Battery usage', style: TextStyle(fontSize: 11))]))),
                 if (menu) Positioned(right: 8, top: 40, child: Container(width: 150, padding: const EdgeInsets.symmetric(vertical: 4), decoration: BoxDecoration(color: const Color(0xFF2F3030), borderRadius: BorderRadius.circular(10), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 14)]), child: Container(height: 34, alignment: Alignment.centerLeft, padding: const EdgeInsets.symmetric(horizontal: 12), color: tapItem ? Colors.white24 : Colors.transparent, child: const Text('Allow restricted settings', style: TextStyle(fontSize: 11.5))))),
                 if (allowed) Positioned(left: 16, right: 16, bottom: 26, child: Container(padding: const EdgeInsets.symmetric(vertical: 9), alignment: Alignment.center, decoration: BoxDecoration(color: const Color(0xFF2A2C2B), borderRadius: BorderRadius.circular(18)), child: const Text('Restricted settings allowed ✓', style: TextStyle(fontSize: 11.5, color: Color(0xFFC9F5B3))))),
-                if (fingerOn) Positioned(left: f.dx - 20, top: f.dy - 20, child: Container(width: 40, height: 40, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity((tapDots || tapItem) ? .55 : .3), border: Border.all(color: Colors.white, width: 2)), transform: Matrix4.identity()..scale((tapDots || tapItem) ? .82 : 1.0 + .03 * math.sin(t * 40)))),
+                if (fingerOn) Positioned(left: f.dx - 20, top: f.dy - 20, child: Container(width: 40, height: 40, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: (tapDots || tapItem) ? .55 : .3), border: Border.all(color: Colors.white, width: 2)), transform: Matrix4.identity()..scaleByDouble((tapDots || tapItem) ? .82 : 1.0 + .03 * math.sin(t * 40), (tapDots || tapItem) ? .82 : 1.0 + .03 * math.sin(t * 40), 1.0, 1.0))),
               ]),
             ))),
             const SizedBox(height: 8),

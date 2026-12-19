@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../services/voice_service.dart';
@@ -47,7 +47,7 @@ class _ProDiamondState extends State<ProDiamond> with SingleTickerProviderStateM
         child: AnimatedBuilder(
           animation: _c,
           builder: (_, __) => Container(
-            decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: C.gold.withOpacity(.30 + _c.value * .35), blurRadius: 8 + _c.value * 8)]),
+            decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: C.gold.withValues(alpha: .30 + _c.value * .35), blurRadius: 8 + _c.value * 8)]),
             child: Icon(Icons.diamond, size: widget.size, color: C.gold),
           ),
         ),
@@ -279,7 +279,7 @@ class GoldLock extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         width: size, height: size,
-        decoration: BoxDecoration(shape: BoxShape.circle, gradient: const RadialGradient(center: Alignment(-.3, -.4), colors: [Color(0xFFFFE866), C.gold, Color(0xFFB8940A)]), boxShadow: [BoxShadow(color: C.gold.withOpacity(.7), blurRadius: 18)]),
+        decoration: BoxDecoration(shape: BoxShape.circle, gradient: const RadialGradient(center: Alignment(-.3, -.4), colors: [Color(0xFFFFE866), C.gold, Color(0xFFB8940A)]), boxShadow: [BoxShadow(color: C.gold.withValues(alpha: .7), blurRadius: 18)]),
         child: Icon(Icons.lock, size: size * .5, color: const Color(0xFF3A2C00), semanticLabel: 'Strict Lock'),
       );
 }

@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../core/restricted_guide.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -166,6 +166,8 @@ class _Guide {
 }
 
 const _guides = <String, _Guide>{
+  // Step A of the restricted-settings unlock: one tap on Study Shield inside Accessibility, so Android shows its "Restricted setting" message
+  'restrictedTrigger': _Guide('guide_restricted_a', 'Accessibility', ['Tap "Downloaded apps"', 'Tap "Study Shield" once', 'A "Restricted setting" box appears: tap OK, then come back']),
   'restricted': _Guide('guide_restricted', 'App info', ['Tap the 3 dots (top right)', 'Tap "Allow restricted settings"', 'Confirm, then come back']),
   'oemAutostart': _Guide('guide_autostart', 'Auto-start', ['Find "Study Shield" in the list', 'Turn the switch ON', 'Come back']),
   'battery': _Guide('guide_battery', 'Background access', ['Tap "Allow" on the pop-up', 'Come back']),
@@ -191,7 +193,7 @@ class _Step {
 const _steps = <String, _Step>{
   'overlay': _Step([['First, allow ', false], ['display over other apps', true], [' so I can show you a small video guide on the next steps.', false]], 'Display over other apps', 'overlay', '/perm/restricted', 'This lets Study Shield show a small help video on top of Android Settings, and later the Blocked screen on top of distracting apps.', 'dpiit'),
   // FIRST step: unlock "restricted settings" in App info (Android greys out Accessibility / notification access for apps installed from a file)
-  'restricted': _Step([['First, ', false], ['unlock restricted settings', true], [' so Android lets Study Shield work.', false]], 'Open App Info', 'restricted', '/perm/autostart', 'Android hides some switches (Accessibility, notification access) for apps installed from a file. Open App info, tap the 3 dots and choose Allow restricted settings.', 'privacy'),
+  'restricted': _Step([['First, ', false], ['unlock restricted settings', true], [' so Android lets Study Shield work.', false]], 'Open App Info', 'restricted', '/perm/autostart', 'Android hides some switches (Accessibility, notification access) for apps installed from a file. First tap Study Shield once in Accessibility, then open App info, tap the 3 dots and choose Allow restricted settings.', 'privacy'),
   'autostart': _Step([['To keep ', false], ['Study Shield running', true], [' in the background, allow auto-start.', false]], 'Auto-start permission', 'oemAutostart', '/perm/background', 'Auto-start lets Study Shield start again after a restart, so your focus timer and blocking keep working.', 'privacy'),
   'background': _Step([['To keep the ', false], ['focus timer', true], [' running, we need background access.', false]], 'Background permission', 'battery', '/perm/accessibility', 'Background access stops Android from killing your focus timer.', 'privacy'),
   'accessibility': _Step([['To ', false], ['block distracting apps', true], [', we need accessibility access.', false]], 'Accessibility permission', 'accessibility', '/perm/usage', 'Accessibility lets Study Shield detect a blocked app, Reels/Shorts and protect Settings during Strict mode. It never reads your messages or passwords.', 'privacy'),
@@ -208,7 +210,11 @@ class PermStepScreen extends StatefulWidget {
 
 class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
   _Step get s => _steps[widget.step]!;
+  static const List<List<Object>> _bubbleA = [['First, open ', false], ['Accessibility', true], [' and tap Study Shield once, so Android unlocks the next step.', false]];
+  static const List<List<Object>> _bubbleB = [['Now ', false], ['unlock restricted settings', true], [' in App Info so Android lets Study Shield work.', false]];
   bool _saved = false, _ok = false, _sideload = false, _opened = false, _guided = false, _went = false;
+  // 'restricted' step only: 0 = first tap Study Shield once inside Accessibility (so Android shows the 3-dots option), 1 = App info -> 3 dots -> Allow restricted settings
+  int _phase = 0;
   Timer? _poll;
   static const _titles = {
     'restricted': 'Allow restricted settings in App info',
@@ -279,6 +285,12 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
     // Auto-start cannot be read from Android: once the user has been to its page and comes back, count it as done.
     if (widget.step == 'autostart' && _opened) await Blocker.setOemAutostartEnabled(true);
     await _check();
+    // Back from Accessibility (phase 0): the 3-dots option now exists in App info, so show phase 1.
+    if (mounted && !_ok && widget.step == 'restricted' && _phase == 0 && _opened) {
+      _opened = false;
+      setState(() => _phase = 1);
+      return;
+    }
     if (!mounted || _ok || !_opened || _guided || widget.step != 'accessibility') return;
     _guided = true;
     _fix();
@@ -336,6 +348,11 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
 
   Future<void> _allow() async {
     _opened = true;
+    if (widget.step == 'restricted' && _phase == 0) {
+      // Phase 0: open Accessibility so the user taps Study Shield once. That tap makes Android show "Allow restricted settings" in App info.
+      await _openWithGuide('restrictedTrigger', open: 'accessibility');
+      return;
+    }
     // Opens this app's own permission page directly (works on every phone brand).
     // floating video guide on top of Settings, then this app's own permission / App info page
     await _openWithGuide(s.perm, open: s.perm == 'restricted' ? 'appInfo' : null);
@@ -356,21 +373,25 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
           if (!unlockStep) TextButton(onPressed: _continue, child: const Text('Skip', style: TextStyle(color: C.muted))),
         ]),
         Spacer(flex: unlockStep ? 1 : 3),
-        Row(children: [const MascotAvatar(size: 64), const SizedBox(width: 10), Expanded(child: Bubble(s.bubble, fs: 17))]),
+        Row(children: [const MascotAvatar(size: 64), const SizedBox(width: 10), Expanded(child: Bubble(unlockStep ? (_phase == 0 ? _bubbleA : _bubbleB) : s.bubble, fs: 17))]),
         const SizedBox(height: 26),
         Container(padding: const EdgeInsets.fromLTRB(20, 10, 12, 10), decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(20)), child: Row(children: [
-          Expanded(child: Padding(padding: const EdgeInsets.only(right: 12), child: Text(s.row, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, height: 1.25)))),
+          Expanded(child: Padding(padding: const EdgeInsets.only(right: 12), child: Text(unlockStep ? (_phase == 0 ? 'Open Accessibility' : 'Open App Info') : s.row, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, height: 1.25)))),
           ConstrainedBox(constraints: const BoxConstraints(minWidth: 108), child: FilledButton(
             onPressed: _ok ? null : (unlockStep ? _allow : _sheet),
             style: FilledButton.styleFrom(minimumSize: const Size(108, 46), padding: const EdgeInsets.symmetric(horizontal: 18), tapTargetSize: MaterialTapTargetSize.shrinkWrap, backgroundColor: const Color(0xFFF6FFF0), foregroundColor: C.ink, disabledBackgroundColor: C.ok, disabledForegroundColor: C.ink),
             child: FittedBox(fit: BoxFit.scaleDown, child: Text(_ok ? 'Allowed ✓' : 'Allow', maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
           )),
         ])),
-        if (unlockStep && !_ok) const Padding(padding: EdgeInsets.only(top: 14), child: RestrictedGuide()),
+        if (unlockStep && !_ok && _phase == 0) Padding(padding: const EdgeInsets.only(top: 14), child: _TriggerSteps()),
+        if (unlockStep && !_ok && _phase == 1) ...[
+          const Padding(padding: EdgeInsets.only(top: 14), child: RestrictedGuide()),
+          TextButton(onPressed: () => setState(() => _phase = 0), child: const Text('3 dots not showing? Go back to step 1', style: TextStyle(color: Color(0xFF7ED957)))),
+        ],
         if (_ok) Padding(padding: const EdgeInsets.only(top: 14), child: BigButton('Continue →', _continue, kind: 1)),
         if (restricted && _sideload && !_ok) Container(
           margin: const EdgeInsets.only(top: 12), padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: const Color(0xFF2A2412), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFFFB020).withOpacity(.6))),
+          decoration: BoxDecoration(color: const Color(0xFF2A2412), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFFFB020).withValues(alpha: .6))),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Heads up: this app was installed from a file', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFFFC857))),
             const SizedBox(height: 6),
@@ -386,6 +407,28 @@ class _Ps extends State<PermStepScreen> with WidgetsBindingObserver {
         const Spacer(flex: 4),
         InkWell(borderRadius: BorderRadius.circular(27), onTap: _safe, child: Container(height: 54, padding: const EdgeInsets.symmetric(horizontal: 18), decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(27)), child: const Row(children: [CircleAvatar(radius: 13, backgroundColor: Color(0xFF3A3A3C), child: Text('?', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w800))), SizedBox(width: 12), Expanded(child: Text('Why these permissions?', style: TextStyle(color: C.muted, fontSize: 16))), Icon(Icons.chevron_right, color: C.muted)]))),
       ]))),
+    );
+  }
+}
+
+/// Phase 0 of the restricted-settings step: what to tap inside Accessibility.
+class _TriggerSteps extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    Widget row(int n, String t) => Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          CircleAvatar(radius: 11, backgroundColor: C.green, child: Text('$n', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: C.ink))),
+          const SizedBox(width: 10),
+          Expanded(child: Text(t, style: const TextStyle(fontSize: 14, height: 1.3))),
+        ]));
+    return Container(
+      width: double.infinity, padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        row(1, 'Tap Allow, Accessibility settings will open'),
+        row(2, 'Tap "Downloaded apps", then tap "Study Shield" once'),
+        row(3, 'A "Restricted setting" box appears: tap OK'),
+        row(4, 'Come back here, the App Info step opens'),
+      ]),
     );
   }
 }

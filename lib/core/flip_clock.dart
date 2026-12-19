@@ -1,6 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 /// Flip clock: one dark card (#1F1F1F) per digit, white bold condensed digits, a thin split line across the middle,

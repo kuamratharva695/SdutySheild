@@ -1,7 +1,6 @@
 import 'dart:math';
-import 'dart:ui' show FontFeature;
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/duration_picker.dart';
@@ -204,7 +203,7 @@ class _StrictCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
-        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(20), border: Border.all(color: on ? C.gold.withOpacity(.6) : Colors.transparent)),
+        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(20), border: Border.all(color: on ? C.gold.withValues(alpha: .6) : Colors.transparent)),
         child: Row(children: [
           const GoldLock(size: 40), const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/providers.dart';
 import '../core/widgets.dart';
@@ -33,7 +33,7 @@ class _Sc extends ConsumerState<ScheduleScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('New schedule', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
               const SizedBox(height: 12),
-              DropdownButtonFormField<int>(value: day, decoration: const InputDecoration(labelText: 'Day'), items: [for (var i = 1; i <= 7; i++) DropdownMenuItem(value: i, child: Text(_days[i - 1]))], onChanged: (v) => set(() => day = v!)),
+              DropdownButtonFormField<int>(initialValue: day, decoration: const InputDecoration(labelText: 'Day'), items: [for (var i = 1; i <= 7; i++) DropdownMenuItem(value: i, child: Text(_days[i - 1]))], onChanged: (v) => set(() => day = v!)),
               const SizedBox(height: 12),
               Row(children: [
                 Expanded(child: OutlinedButton(onPressed: () async { final t = await showTimePicker(context: c, initialTime: st); if (t != null) set(() => st = t); }, child: Text('Start ${f(st)}'))),

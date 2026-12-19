@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
@@ -7,34 +7,9 @@ import '../core/theme/app_theme.dart';
 import '../core/ui.dart';
 import '../core/widgets.dart';
 
-String _dur(int sec) {
-  final h = sec ~/ 3600, m = (sec % 3600) ~/ 60;
-  return h > 0 ? (m > 0 ? '${h}h ${m}m' : '${h}h') : '${m}m';
-}
-
 String _hours(int sec) => sec >= 3600 ? '${(sec / 3600).toStringAsFixed(sec >= 36000 ? 0 : 1)} Hours' : '${sec ~/ 60} Min';
 
 // 17 Achievements
-/// "Your journey": every number is real (from your timers).
-Widget _journey(Map<String, dynamic> d, WidgetRef ref) {
-  final goalH = int.tryParse(('${ref.watch(onboardingProvider).valueOrNull?['studyGoal'] ?? ''}').split(' ').first) ?? 0;
-  final today = (d['todaySeconds'] as num?)?.toInt() ?? 0, week = (d['weekSeconds'] as num?)?.toInt() ?? 0;
-  final first = d['firstSessionAt'] == null ? null : DateTime.tryParse('${d['firstSessionAt']}')?.toLocal();
-  final counted = d['streakCountedToday'] == true;
-  Widget row(String l, String v) => Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [Expanded(child: Text(l, style: const TextStyle(color: C.muted, fontSize: 14))), Text(v, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14))]));
-  return Container(padding: const EdgeInsets.fromLTRB(16, 12, 16, 12), decoration: BoxDecoration(color: const Color(0xFF1C1C1E), borderRadius: BorderRadius.circular(18)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    const Text('Your journey', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-    const SizedBox(height: 4),
-    row('First timer started', first == null ? 'Not yet' : DateFormat('d MMM yyyy').format(first)),
-    row('Today', goalH > 0 ? '${_dur(today)} of ${goalH}h' : _dur(today)),
-    row('Last 7 days', _dur(week)),
-    row('Sessions finished', '${(d['sessionsCount'] as num?)?.toInt() ?? 0}'),
-    row('Longest session', _dur((d['longestSessionSeconds'] as num?)?.toInt() ?? 0)),
-    const SizedBox(height: 6),
-    Text(counted ? 'Today counts for your streak. Come back tomorrow to keep it going.' : 'Study at least 1 minute today to add a day to your streak. A session under 1 minute does not count.', style: TextStyle(fontSize: 12.5, height: 1.35, color: counted ? C.green : const Color(0xFFFFC857))),
-  ]));
-}
-
 class AchievementsScreen extends ConsumerWidget {
   const AchievementsScreen({super.key});
   @override
@@ -72,7 +47,6 @@ class AchievementsScreen extends ConsumerWidget {
               stat(const Icon(Icons.star, color: C.gold), 'Milestones', '${d['milestoneCount']}'),
             ]),
             const SizedBox(height: 12),
-            _journey(d, ref),
             const SizedBox(height: 16),
             const Text('Milestones', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
@@ -81,9 +55,9 @@ class AchievementsScreen extends ConsumerWidget {
                 ms[i]['unlocked'] == true ? icons[i] : const Icon(Icons.lock_outline, color: C.muted, size: 28),
                 const SizedBox(width: 12),
                 Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${ms[i]['title']}', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: ms[i]['unlocked'] == true ? Colors.white : C.muted)), Text(ms[i]['unlocked'] == true ? '${ms[i]['subtitle']}' : '${ms[i]['hint'] ?? 'Locked'}', style: const TextStyle(fontSize: 12, color: C.muted))])),
-                OutlinedButton(onPressed: ms[i]['unlocked'] == true ? () => Share.share('I unlocked "${ms[i]['title']}" on Study Shield!') : null, style: OutlinedButton.styleFrom(foregroundColor: C.green, side: BorderSide(color: C.green.withOpacity(.4)), minimumSize: const Size(64, 36), padding: const EdgeInsets.symmetric(horizontal: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))), child: const Text('Share', style: TextStyle(fontSize: 12))),
+                OutlinedButton(onPressed: ms[i]['unlocked'] == true ? () => Share.share('I unlocked "${ms[i]['title']}" on Study Shield!') : null, style: OutlinedButton.styleFrom(foregroundColor: C.green, side: BorderSide(color: C.green.withValues(alpha: .4)), minimumSize: const Size(64, 36), padding: const EdgeInsets.symmetric(horizontal: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))), child: const Text('Share', style: TextStyle(fontSize: 12))),
               ])),
-            if (mins > 0) Container(margin: const EdgeInsets.symmetric(horizontal: 30), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFF0B1A0E), borderRadius: BorderRadius.circular(16), border: Border.all(color: C.green.withOpacity(.4)), boxShadow: [BoxShadow(color: C.green.withOpacity(.3), blurRadius: 18)]), child: Row(children: [
+            if (mins > 0) Container(margin: const EdgeInsets.symmetric(horizontal: 30), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFF0B1A0E), borderRadius: BorderRadius.circular(16), border: Border.all(color: C.green.withValues(alpha: .4)), boxShadow: [BoxShadow(color: C.green.withValues(alpha: .3), blurRadius: 18)]), child: Row(children: [
               const Mascot(size: 50), const SizedBox(width: 8),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)), Text('I Focused for $mins Minutes', style: const TextStyle(color: C.green, fontWeight: FontWeight.w600, fontSize: 13))])),
             ])),

@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -82,7 +82,7 @@ class _Ms extends ConsumerState<MilestoneScreen> {
     const ink = Color(0xFF0B3D12);
     return Scaffold(
       body: AppBg(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(30, 20, 30, 20), child: Column(children: [
-        Container(width: 96, height: 96, decoration: BoxDecoration(color: C.green, shape: BoxShape.circle, boxShadow: [BoxShadow(color: C.green.withOpacity(.7), blurRadius: 40)]), child: const Icon(Icons.check, size: 56, color: Colors.white)),
+        Container(width: 96, height: 96, decoration: BoxDecoration(color: C.green, shape: BoxShape.circle, boxShadow: [BoxShadow(color: C.green.withValues(alpha: .7), blurRadius: 40)]), child: const Icon(Icons.check, size: 56, color: Colors.white)),
         const SizedBox(height: 10),
         const Text('Great Job!', style: TextStyle(fontSize: 38, fontWeight: FontWeight.w800)),
         Text('You studied more than an hour today.', textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: C.muted)),

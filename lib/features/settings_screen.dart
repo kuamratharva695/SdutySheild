@@ -1,9 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'dart:async';
 import '../core/config/app_config.dart';
-import '../core/duration_picker.dart';
 import '../core/providers.dart';
 import '../core/theme/app_theme.dart';
 import '../core/ui.dart';
@@ -123,7 +122,7 @@ class _St extends ConsumerState<SettingsScreen> {
         for (final m in kMusic)
           ChoiceChip(
             label: Text(m['name']!), selected: cur == m['id'], onSelected: (_) => _pickSound(m['id']!),
-            selectedColor: C.green.withOpacity(.25), labelStyle: TextStyle(color: cur == m['id'] ? C.green : Colors.white, fontWeight: FontWeight.w600),
+            selectedColor: C.green.withValues(alpha: .25), labelStyle: TextStyle(color: cur == m['id'] ? C.green : Colors.white, fontWeight: FontWeight.w600),
             avatar: Icon(cur == m['id'] ? Icons.volume_up : Icons.music_note, size: 16, color: cur == m['id'] ? C.green : C.muted),
           ),
       ]),
@@ -192,10 +191,10 @@ class _St extends ConsumerState<SettingsScreen> {
   Widget _addPill(bool on, VoidCallback f) => InkWell(borderRadius: BorderRadius.circular(18), onTap: f, child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9), decoration: BoxDecoration(color: on ? const Color(0xFF1F3D1F) : const Color(0xFF2B2C2B), borderRadius: BorderRadius.circular(18)), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(on ? Icons.check : Icons.add, size: 18, color: on ? C.green : Colors.white), const SizedBox(width: 4), Text(on ? 'Added' : 'Add', style: TextStyle(color: on ? C.green : Colors.white))])));
 
   Widget _switchCard(String k, String t, String sub, {bool gold = false, bool danger = false, bool lockedRow = false}) => _card(
-        color: danger ? const Color(0xFF2A1111) : null, border: danger ? Colors.redAccent.withOpacity(.5) : null,
+        color: danger ? const Color(0xFF2A1111) : null, border: danger ? Colors.redAccent.withValues(alpha: .5) : null,
         child: Row(children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: danger ? const Color(0xFFFF6B6B) : Colors.white)), const SizedBox(height: 2), Text(sub, style: const TextStyle(fontSize: 13, color: C.muted))])),
-          Switch(value: k == 'strictLock' ? ref.watch(timerProvider).strict : _s![k] == true, activeColor: gold ? C.gold : C.ok, onChanged: (lockedRow && k != 'strictLock') ? null : (v) => _toggle(k, v)),
+          Switch(value: k == 'strictLock' ? ref.watch(timerProvider).strict : _s![k] == true, activeThumbColor: gold ? C.gold : C.ok, onChanged: (lockedRow && k != 'strictLock') ? null : (v) => _toggle(k, v)),
         ]),
       );
 
@@ -266,7 +265,7 @@ class _St extends ConsumerState<SettingsScreen> {
                 final c = TextEditingController(text: '${user?['name'] ?? ''}');
                 final v = await showDialog<String>(context: context, builder: (d) => AlertDialog(title: const Text('Edit Profile'), content: TextField(controller: c, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(hintText: 'Name')), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), TextButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Save'))]));
                 if (v != null && v.isNotEmpty && context.mounted) await guard(context, () => ref.read(authProvider.notifier).updateProfile(v, '${user?['photo'] ?? ''}'));
-              }, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3), decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: C.green.withOpacity(.5))), child: const Text('Edit Profile', style: TextStyle(color: C.green, fontSize: 12, fontWeight: FontWeight.w600)))),
+              }, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3), decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: C.green.withValues(alpha: .5))), child: const Text('Edit Profile', style: TextStyle(color: C.green, fontSize: 12, fontWeight: FontWeight.w600)))),
             ])),
           ])),
 
